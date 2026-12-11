@@ -367,17 +367,22 @@ func main() {
 	)
 
 	if *mode == "both" || *mode == "host" {
-		var rvCfg *rendezvous.Config
-		if settings.RendezvousServer != "" {
-			rvCfg = &rendezvous.Config{
-				ID:               cfg.ID,
-				UUID:             []byte(cfg.UUID),
-				Identity:         identity,
-				RendezvousServer: settings.RendezvousServer,
-				RelayServer:      settings.RelayServer,
-				ServerPublicKey:  settings.ServerPublicKey,
-				LicenceKey:       *licenceKey,
+		rvAddr := settings.RendezvousServer
+		rvPubKey := settings.ServerPublicKey
+		if rvAddr == "" {
+			rvAddr = rendezvous.DefaultRendezvousServer
+			if rvPubKey == "" {
+				rvPubKey = rendezvous.DefaultServerPublicKey
 			}
+		}
+		rvCfg := &rendezvous.Config{
+			ID:               cfg.ID,
+			UUID:             []byte(cfg.UUID),
+			Identity:         identity,
+			RendezvousServer: rvAddr,
+			RelayServer:      settings.RelayServer,
+			ServerPublicKey:  rvPubKey,
+			LicenceKey:       *licenceKey,
 		}
 
 		perms := settings.Permissions

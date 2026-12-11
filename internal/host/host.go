@@ -111,6 +111,7 @@ type Server struct {
 	sessions map[uint64]*session
 	nextID   atomic.Uint64
 	listener net.Listener
+	mediator *rendezvous.Mediator
 	lastClip string
 }
 
@@ -300,6 +301,26 @@ func (s *Server) SessionCount() int {
 	return len(s.sessions)
 }
 
+func (s *Server) RendezvousOnline() bool {
+	s.mu.RLock()
+	m := s.mediator
+	s.mu.RUnlock()
+	if m == nil {
+		return false
+	}
+	return m.IsOnline()
+}
+
+func (s *Server) RendezvousServer() string {
+	s.mu.RLock()
+	m := s.mediator
+	s.mu.RUnlock()
+	if m == nil {
+		return ""
+	}
+	return m.Server()
+}
+
 // BroadcastChat sends a chat message from the local host operator to all active sessions.
 func (s *Server) BroadcastChat(text string) {
 	msg := &protocol.Message{
@@ -342,6 +363,9 @@ func (s *Server) ServeListener(ctx context.Context, ln net.Listener) error {
 		med := rendezvous.NewMediator(*s.cfg.Rendezvous, func(fc *transport.FramedConn, secure bool) {
 			go s.handleConn(ctx, fc, secure)
 		})
+		s.mu.Lock()
+		s.mediator = med
+		s.mu.Unlock()
 		go func() {
 			for ctx.Err() == nil {
 				if err := med.Run(ctx); err != nil && ctx.Err() == nil {

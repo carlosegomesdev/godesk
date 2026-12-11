@@ -18,9 +18,11 @@ import (
 )
 
 const (
-	Version        = "1.5.5-godesk"
-	RegInterval    = 25 * time.Second
-	ConnectTimeout = 10 * time.Second
+	Version                 = "1.5.5-godesk"
+	DefaultRendezvousServer = "rs-ny.rustdesk.com"
+	DefaultServerPublicKey  = "OeVuKk5nlHiXp+APNn0Y3pC1Iwpwn44JGqrQCsWqmBw="
+	RegInterval             = 25 * time.Second
+	ConnectTimeout          = 10 * time.Second
 )
 
 // EnsurePort appends defaultPort if host does not specify one.
@@ -55,10 +57,27 @@ type Mediator struct {
 	onConn  IncomingRelayHandler
 	mu      sync.Mutex
 	keyConf bool
+	online  bool
 }
 
 func NewMediator(cfg Config, onConn IncomingRelayHandler) *Mediator {
+	if cfg.RendezvousServer == "" {
+		cfg.RendezvousServer = DefaultRendezvousServer
+		if cfg.ServerPublicKey == "" {
+			cfg.ServerPublicKey = DefaultServerPublicKey
+		}
+	}
 	return &Mediator{cfg: cfg, onConn: onConn}
+}
+
+func (m *Mediator) IsOnline() bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.online
+}
+
+func (m *Mediator) Server() string {
+	return m.cfg.RendezvousServer
 }
 
 // Run blocks until ctx is cancelled, maintaining registration with hbbs over UDP.
@@ -147,6 +166,9 @@ func (m *Mediator) Run(ctx context.Context) error {
 func (m *Mediator) handleMessage(ctx context.Context, udpConn *net.UDPConn, msg *protocol.RendezvousMessage) {
 	switch {
 	case msg.RegisterPeerResponse != nil:
+		m.mu.Lock()
+		m.online = true
+		m.mu.Unlock()
 		if msg.RegisterPeerResponse.RequestPK && m.cfg.Identity != nil {
 			pkMsg := &protocol.RendezvousMessage{
 				RegisterPk: &protocol.RegisterPk{
@@ -162,6 +184,7 @@ func (m *Mediator) handleMessage(ctx context.Context, udpConn *net.UDPConn, msg 
 		if msg.RegisterPkResponse.Result == protocol.RegisterPkOK {
 			m.mu.Lock()
 			m.keyConf = true
+			m.online = true
 			m.mu.Unlock()
 			log.Printf("[rendezvous] public key confirmed by hbbs (id=%s)", m.cfg.ID)
 		} else {
@@ -169,11 +192,16 @@ func (m *Mediator) handleMessage(ctx context.Context, udpConn *net.UDPConn, msg 
 		}
 
 	case msg.PunchHole != nil:
-		// Initiate relay fallback cleanly so connections behind symmetric NAT always succeed.
 		ph := msg.PunchHole
 		relayHost := m.pickRelay(ph.RelayServer)
 		uuid := crypto.GenerateUUIDv4()
 		go m.createRelaySession(ctx, ph.SocketAddr, relayHost, uuid, true, true)
+
+	case msg.FetchLocalAddr != nil:
+		fla := msg.FetchLocalAddr
+		relayHost := m.pickRelay(fla.RelayServer)
+		uuid := crypto.GenerateUUIDv4()
+		go m.createRelaySession(ctx, fla.SocketAddr, relayHost, uuid, true, true)
 
 	case msg.RequestRelay != nil:
 		rr := msg.RequestRelay
@@ -250,8 +278,29 @@ type RelayDialResult struct {
 	Secure     bool
 }
 
+// recvNonKeyExchange reads the next RendezvousMessage, skipping server KeyExchange prompts.
+func recvNonKeyExchange(fc *transport.FramedConn) (*protocol.RendezvousMessage, error) {
+	for i := 0; i < 4; i++ {
+		msg, err := fc.RecvRendezvous()
+		if err != nil {
+			return nil, err
+		}
+		if msg.KeyExchange != nil {
+			continue
+		}
+		return msg, nil
+	}
+	return nil, errors.New("rendezvous: unexpected key exchange loop")
+}
+
 // DialPeerViaRendezvous resolves a peer ID via hbbs and establishes a direct or relayed connection.
 func DialPeerViaRendezvous(ctx context.Context, cfg Config, peerID string, forceRelay bool) (*RelayDialResult, error) {
+	if cfg.RendezvousServer == "" {
+		cfg.RendezvousServer = DefaultRendezvousServer
+		if cfg.ServerPublicKey == "" {
+			cfg.ServerPublicKey = DefaultServerPublicKey
+		}
+	}
 	hbbsAddr := EnsurePort(cfg.RendezvousServer, PortRendezvous)
 	if hbbsAddr == "" {
 		return nil, errors.New("rendezvous: server address required for ID connection")
@@ -287,7 +336,7 @@ func DialPeerViaRendezvous(ctx context.Context, cfg Config, peerID string, force
 		return nil, fmt.Errorf("rendezvous: send PunchHoleRequest: %w", err)
 	}
 
-	reply, err := fc.RecvRendezvous()
+	reply, err := recvNonKeyExchange(fc)
 	if err != nil {
 		return nil, fmt.Errorf("rendezvous: recv response: %w", err)
 	}
@@ -365,7 +414,7 @@ func DialPeerViaRendezvous(ctx context.Context, cfg Config, peerID string, force
 			_ = rfc.Close()
 			return nil, fmt.Errorf("rendezvous: send RequestRelay: %w", err)
 		}
-		rrMsg, err := rfc.RecvRendezvous()
+		rrMsg, err := recvNonKeyExchange(rfc)
 		_ = rfc.Close()
 		if err != nil {
 			return nil, fmt.Errorf("rendezvous: wait RelayResponse: %w", err)

@@ -5,9 +5,12 @@ import (
 	"embed"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"io/fs"
 	"log"
+	"net"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
 
@@ -161,9 +164,8 @@ func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
 		if cfg.Identity != nil {
 			resp["publicKey"] = cfg.Identity.PublicKeyBase64()
 		}
-		if cfg.Rendezvous != nil {
-			resp["rendezvous"] = cfg.Rendezvous.RendezvousServer
-		}
+		resp["rendezvous"] = s.hostServer.RendezvousServer()
+		resp["rendezvousOnline"] = s.hostServer.RendezvousOnline()
 	}
 	if s.store != nil {
 		resp["settings"] = s.store.GetSettings()
@@ -454,15 +456,28 @@ func (s *Server) handleViewerWS(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 
+			// Smart zero-config target resolution:
+			// 1. Own ID -> loopback direct TCP (instant)
+			// 2. LAN ID -> LAN direct TCP (no internet needed)
+			// 3. IP/host:port -> direct TCP
+			// 4. Remote numeric ID -> Rendezvous (custom or built-in public server automatically)
+			resolvedTarget, useRv := s.resolveTarget(m.Target, m.UseRendezvous)
+			if useRv && rvSrv == "" {
+				rvSrv = rendezvous.DefaultRendezvousServer
+				if srvKey == "" {
+					srvKey = rendezvous.DefaultServerPublicKey
+				}
+			}
+
 			ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
 			c, err := viewer.Connect(ctx, viewer.ConnectOptions{
-				Target:           m.Target,
+				Target:           resolvedTarget,
 				Password:         m.Password,
-				UseRendezvous:    m.UseRendezvous,
+				UseRendezvous:    useRv,
 				RendezvousServer: rvSrv,
 				RelayServer:      relaySrv,
 				ServerPublicKey:  srvKey,
-				ForceRelay:       m.ForceRelay,
+				ForceRelay:       m.ForceRelay || useRv,
 			}, viewer.Callbacks{
 				OnVideoFrame: func(codec string, data []byte, key bool, display int32) {
 					var tag byte = 0x01
@@ -701,4 +716,51 @@ func (s *Server) handleViewerWS(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+}
+
+func isNumericPeerID(s string) bool {
+	if len(s) < 6 || len(s) > 12 {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		if s[i] < '0' || s[i] > '9' {
+			return false
+		}
+	}
+	return true
+}
+
+func (s *Server) resolveTarget(raw string, forceRv bool) (string, bool) {
+	trimmed := strings.TrimSpace(raw)
+	compact := strings.ReplaceAll(trimmed, " ", "")
+
+	// Direct IP or host:port entered explicitly.
+	if !forceRv && (strings.Contains(trimmed, ".") || strings.Contains(trimmed, ":")) {
+		return trimmed, false
+	}
+
+	if isNumericPeerID(compact) {
+		// 1. Connecting to own ID -> loopback direct TCP.
+		if s.hostServer != nil && compact == s.hostServer.Config().ID {
+			port := fmt.Sprintf("%d", rendezvous.PortDirect)
+			if _, p, err := net.SplitHostPort(s.hostServer.Config().DirectAddr); err == nil && p != "" {
+				port = p
+			}
+			return net.JoinHostPort("127.0.0.1", port), false
+		}
+		// 2. Peer discovered on local network (LAN UDP 21119) -> direct LAN TCP.
+		if s.lanSvc != nil {
+			if peer, ok := s.lanSvc.LookupByID(compact); ok {
+				port := peer.DirectPort
+				if port <= 0 {
+					port = rendezvous.PortDirect
+				}
+				return net.JoinHostPort(peer.IP, fmt.Sprintf("%d", port)), false
+			}
+		}
+		// 3. Remote ID -> automatic Rendezvous (public or custom).
+		return compact, true
+	}
+
+	return trimmed, forceRv
 }

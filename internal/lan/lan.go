@@ -92,6 +92,19 @@ func (s *Service) Peers() []Peer {
 	return out
 }
 
+// LookupByID resolves a 9-digit GoDesk peer ID discovered on the local network.
+func (s *Service) LookupByID(id string) (Peer, bool) {
+	cutoff := time.Now().Add(-PeerTTL).Unix()
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	for _, p := range s.peers {
+		if p.ID == id && p.LastSeen >= cutoff {
+			return p, true
+		}
+	}
+	return Peer{}, false
+}
+
 // Probe sends a UDP broadcast probe asking peers on the LAN to announce immediately.
 func (s *Service) Probe() {
 	pkt := beaconPacket{

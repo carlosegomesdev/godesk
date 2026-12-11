@@ -130,16 +130,15 @@ message RequestRelay {
 
 message RelayResponse {
   bytes socket_addr = 1;
-  string version = 2;
+  string uuid = 2;
   string relay_server = 3;
   oneof union {
     string id = 4;
     bytes pk = 5;
   }
   string refuse_reason = 6;
-  int32 feedback = 7;
-  bytes socket_addr_v6 = 8;
-  string uuid = 9;
+  string version = 7;
+  int32 feedback = 9;
 }
 
 message TestNatRequest {

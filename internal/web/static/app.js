@@ -125,12 +125,14 @@
           pill.className = "pill muted";
         }
 
-        if (data.rendezvous) {
+        if (data.rendezvousOnline) {
+          $("statusDot").className = "dot online";
           $("statusText").textContent = "Pronto";
-          $("statusSub").textContent = `Rendezvous: ${data.rendezvous}`;
+          $("statusSub").textContent = `Online por ID • ${data.rendezvous || "rede pública"}`;
         } else {
-          $("statusText").textContent = "Pronto";
-          $("statusSub").textContent = `Acesso direto ${data.directAddr || ":21118"} • ${data.secureDirect ? "NaCl" : "RustDesk Direto"}`;
+          $("statusDot").className = "dot online";
+          $("statusText").textContent = "Pronto (LAN / Direto)";
+          $("statusSub").textContent = `Conectando à rede pública (${data.rendezvous || "padrão"})...`;
         }
 
         renderIncomingSessions(data.activeSessions || [], data.hostChats || []);
@@ -367,36 +369,26 @@
     pendingTarget = target.trim();
     pendingDrawer = openDrawer;
     if (!pendingTarget) {
-      showHomeError("Digite o IP ou ID do computador remoto.");
+      showHomeError("Digite o ID do computador remoto.");
       return;
     }
     showHomeError("");
-    $("authTargetLabel").textContent = pendingTarget;
+    $("authTargetLabel").textContent = looksLikePeerID(pendingTarget) ? formatID(pendingTarget) : pendingTarget;
     $("authPasswordInput").value = "";
     $("authError").classList.add("hidden");
-
-    const isID = useRv || looksLikePeerID(pendingTarget);
-    $("authUseRvCheck").checked = isID;
-    $("authRvRow").classList.toggle("hidden", !isID);
-    $("authRvInput").value = cachedSettings.rendezvousServer || "";
 
     $("authModal").classList.remove("hidden");
     setTimeout(() => $("authPasswordInput").focus(), 40);
   }
 
-  $("authUseRvCheck").onchange = () => {
-    $("authRvRow").classList.toggle("hidden", !$("authUseRvCheck").checked);
-  };
   $("closeAuthModal").onclick = () => $("authModal").classList.add("hidden");
   $("cancelAuthBtn").onclick = () => $("authModal").classList.add("hidden");
 
   $("confirmAuthBtn").onclick = () => {
     const pw = $("authPasswordInput").value;
-    const useRv = $("authUseRvCheck").checked;
-    const rvSrv = $("authRvInput").value.trim();
     const remember = $("authRememberCheck").checked;
-    const target = useRv ? pendingTarget.replace(/\s+/g, "") : pendingTarget;
-    startConnection(target, pw, useRv, rvSrv, remember, pendingDrawer);
+    const target = looksLikePeerID(pendingTarget) ? pendingTarget.replace(/\s+/g, "") : pendingTarget;
+    startConnection(target, pw, false, "", remember, pendingDrawer);
   };
   $("authPasswordInput").onkeydown = (e) => { if (e.key === "Enter") $("confirmAuthBtn").click(); };
 

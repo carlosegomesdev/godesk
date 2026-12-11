@@ -102,7 +102,7 @@
         <h2>Controlar Área de Trabalho Remota</h2>
         <div class="remote-input-box">
           <span class="input-prefix">🖥</span>
-          <input id="targetInput" type="text" placeholder="Digite o ID Remoto ou IP (ex: 127.0.0.1:21118)" autocomplete="off" />
+          <input id="targetInput" type="text" placeholder="Digite o ID Remoto (ex: 182 028 078)" autocomplete="off" />
           <button id="connectFilesBtn" class="btn secondary" title="Conectar direto no Gerenciador de Arquivos">📁 Arquivos</button>
           <button id="connectBtn" class="btn primary big-connect">Conectar →</button>
         </div>
@@ -228,11 +228,6 @@
         </div>
         <div class="check-row">
           <label><input id="authRememberCheck" type="checkbox" checked /> Lembrar senha</label>
-          <label><input id="authUseRvCheck" type="checkbox" /> Usar servidor Rendezvous</label>
-        </div>
-        <div id="authRvRow" class="form-group hidden">
-          <label>Servidor ID (hbbs)</label>
-          <input id="authRvInput" type="text" placeholder="ex: rs.meuservidor.com:21116" />
         </div>
         <div id="authError" class="alert hidden"></div>
       </div>
@@ -318,8 +313,8 @@
 
           <!-- Rede -->
           <div id="stabNetwork" class="stab-pane">
-            <h4>Servidor ID / Relay (Compatível com hbbs / hbbr)</h4>
-            <p class="modal-sub">Configure um servidor RustDesk auto-hospedado para conectar por ID de 9 dígitos fora da rede local.</p>
+            <h4>Servidor ID / Relay (Opcional)</h4>
+            <p class="modal-sub">Deixe em branco para usar o servidor público padrão automaticamente — basta informar apenas ID e senha para conectar. Preencha somente se quiser usar um servidor próprio (hbbs/hbbr).</p>
             <div class="form-group">
               <label>Servidor de ID (hbbs)</label>
               <input id="setRvServer" type="text" placeholder="ex: rs.seudominio.com:21116" />

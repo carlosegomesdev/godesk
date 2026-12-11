@@ -181,12 +181,27 @@ type RequestRelay struct {
 
 type RelayResponse struct {
 	SocketAddr   []byte // field 1
-	Version      string // field 2
+	UUID         string // field 2
 	RelayServer  string // field 3
-	ID           string // field 4
-	PK           []byte // field 5
+	ID           string // field 4 (oneof)
+	PK           []byte // field 5 (oneof)
 	RefuseReason string // field 6
-	UUID         string // field 9
+	Version      string // field 7
+}
+
+type FetchLocalAddr struct {
+	SocketAddr  []byte // field 1
+	RelayServer string // field 2
+}
+
+type ConfigUpdate struct {
+	Serial            int32    // field 1
+	RendezvousServers []string // field 2
+}
+
+type KeyExchange struct {
+	Keys    [][]byte // field 1
+	Version uint32   // field 2
 }
 
 type TestNatRequest struct {
@@ -205,12 +220,15 @@ type RendezvousMessage struct {
 	PunchHole            *PunchHole            // field 9
 	PunchHoleSent        *PunchHoleSent        // field 10
 	PunchHoleResponse    *PunchHoleResponse    // field 11
+	FetchLocalAddr       *FetchLocalAddr       // field 12
+	ConfigUpdate         *ConfigUpdate         // field 14
 	RegisterPk           *RegisterPk           // field 15
 	RegisterPkResponse   *RegisterPkResponse   // field 16
 	RequestRelay         *RequestRelay         // field 18
 	RelayResponse        *RelayResponse        // field 19
 	TestNatRequest       *TestNatRequest       // field 20
 	TestNatResponse      *TestNatResponse      // field 21
+	KeyExchange          *KeyExchange          // field 25
 }
 
 func (m *RendezvousMessage) Marshal() []byte {
@@ -293,7 +311,7 @@ func (m *RendezvousMessage) Marshal() []byte {
 	} else if m.RelayResponse != nil {
 		var sub []byte
 		sub = AppendBytes(sub, 1, m.RelayResponse.SocketAddr)
-		sub = AppendString(sub, 2, m.RelayResponse.Version)
+		sub = AppendString(sub, 2, m.RelayResponse.UUID)
 		sub = AppendString(sub, 3, m.RelayResponse.RelayServer)
 		if m.RelayResponse.ID != "" {
 			sub = AppendString(sub, 4, m.RelayResponse.ID)
@@ -301,12 +319,19 @@ func (m *RendezvousMessage) Marshal() []byte {
 			sub = AppendBytes(sub, 5, m.RelayResponse.PK)
 		}
 		sub = AppendString(sub, 6, m.RelayResponse.RefuseReason)
-		sub = AppendString(sub, 9, m.RelayResponse.UUID)
+		sub = AppendString(sub, 7, m.RelayResponse.Version)
 		b = AppendMessage(b, 19, sub)
 	} else if m.TestNatRequest != nil {
 		b = AppendMessage(b, 20, AppendInt32(nil, 1, m.TestNatRequest.Port))
 	} else if m.TestNatResponse != nil {
 		b = AppendMessage(b, 21, AppendInt32(nil, 1, m.TestNatResponse.Port))
+	} else if m.KeyExchange != nil {
+		var sub []byte
+		for _, k := range m.KeyExchange.Keys {
+			sub = AppendBytes(sub, 1, k)
+		}
+		sub = AppendUint32(sub, 2, m.KeyExchange.Version)
+		b = AppendMessage(b, 25, sub)
 	}
 	return b
 }
@@ -643,6 +668,68 @@ func UnmarshalRendezvousMessage(data []byte) (*RendezvousMessage, error) {
 				}
 			}
 			msg.PunchHoleResponse = phr
+		case 12:
+			fla := &FetchLocalAddr{}
+			for len(raw) > 0 {
+				f2, w2, n2, err := ConsumeTag(raw)
+				if err != nil {
+					return nil, err
+				}
+				raw = raw[n2:]
+				if f2 == 1 && w2 == WireBytes {
+					v, k, err := ConsumeBytes(raw)
+					if err != nil {
+						return nil, err
+					}
+					fla.SocketAddr = v
+					raw = raw[k:]
+				} else if f2 == 2 && w2 == WireBytes {
+					s, k, err := ConsumeString(raw)
+					if err != nil {
+						return nil, err
+					}
+					fla.RelayServer = s
+					raw = raw[k:]
+				} else {
+					k, err := SkipField(raw, w2)
+					if err != nil {
+						return nil, err
+					}
+					raw = raw[k:]
+				}
+			}
+			msg.FetchLocalAddr = fla
+		case 14:
+			cu := &ConfigUpdate{}
+			for len(raw) > 0 {
+				f2, w2, n2, err := ConsumeTag(raw)
+				if err != nil {
+					return nil, err
+				}
+				raw = raw[n2:]
+				if f2 == 1 && w2 == WireVarint {
+					v, k, err := ConsumeVarint(raw)
+					if err != nil {
+						return nil, err
+					}
+					cu.Serial = int32(v)
+					raw = raw[k:]
+				} else if f2 == 2 && w2 == WireBytes {
+					s, k, err := ConsumeString(raw)
+					if err != nil {
+						return nil, err
+					}
+					cu.RendezvousServers = append(cu.RendezvousServers, s)
+					raw = raw[k:]
+				} else {
+					k, err := SkipField(raw, w2)
+					if err != nil {
+						return nil, err
+					}
+					raw = raw[k:]
+				}
+			}
+			msg.ConfigUpdate = cu
 		case 15:
 			rpk := &RegisterPk{}
 			for len(raw) > 0 {
@@ -822,7 +909,7 @@ func UnmarshalRendezvousMessage(data []byte) (*RendezvousMessage, error) {
 					if err != nil {
 						return nil, err
 					}
-					rr.Version = s
+					rr.UUID = s
 					raw = raw[k:]
 				case f2 == 3 && w2 == WireBytes:
 					s, k, err := ConsumeString(raw)
@@ -852,12 +939,12 @@ func UnmarshalRendezvousMessage(data []byte) (*RendezvousMessage, error) {
 					}
 					rr.RefuseReason = s
 					raw = raw[k:]
-				case f2 == 9 && w2 == WireBytes:
+				case f2 == 7 && w2 == WireBytes:
 					s, k, err := ConsumeString(raw)
 					if err != nil {
 						return nil, err
 					}
-					rr.UUID = s
+					rr.Version = s
 					raw = raw[k:]
 				default:
 					k, err := SkipField(raw, w2)
@@ -868,6 +955,37 @@ func UnmarshalRendezvousMessage(data []byte) (*RendezvousMessage, error) {
 				}
 			}
 			msg.RelayResponse = rr
+		case 25:
+			ke := &KeyExchange{}
+			for len(raw) > 0 {
+				f2, w2, n2, err := ConsumeTag(raw)
+				if err != nil {
+					return nil, err
+				}
+				raw = raw[n2:]
+				if f2 == 1 && w2 == WireBytes {
+					v, k, err := ConsumeBytes(raw)
+					if err != nil {
+						return nil, err
+					}
+					ke.Keys = append(ke.Keys, v)
+					raw = raw[k:]
+				} else if f2 == 2 && w2 == WireVarint {
+					v, k, err := ConsumeVarint(raw)
+					if err != nil {
+						return nil, err
+					}
+					ke.Version = uint32(v)
+					raw = raw[k:]
+				} else {
+					k, err := SkipField(raw, w2)
+					if err != nil {
+						return nil, err
+					}
+					raw = raw[k:]
+				}
+			}
+			msg.KeyExchange = ke
 		case 20:
 			tn := &TestNatRequest{}
 			for len(raw) > 0 {
