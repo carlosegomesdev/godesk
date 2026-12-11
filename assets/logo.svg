@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0071FF"/>
+      <stop offset="100%" stop-color="#00C4F0"/>
+    </linearGradient>
+    <linearGradient id="shine" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <rect x="12" y="12" width="232" height="232" rx="54" fill="url(#bg)"/>
+  <rect x="12" y="12" width="232" height="116" rx="54" fill="url(#shine)"/>
+  <!-- Stylized geometric G + remote connection node -->
+  <path fill="none" stroke="#FFFFFF" stroke-width="24" stroke-linecap="round" stroke-linejoin="round"
+        d="M 184 94 A 64 64 0 1 0 192 134 H 136"/>
+  <!-- Remote pointer / connection dot -->
+  <circle cx="188" cy="84" r="14" fill="#FFFFFF"/>
+</svg>

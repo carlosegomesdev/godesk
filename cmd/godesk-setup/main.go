@@ -71,8 +71,8 @@ func createShortcut(lnkPath, targetPath, workDir, desc string) error {
 	}
 	esc := func(s string) string { return strings.ReplaceAll(s, "'", "''") }
 	ps := fmt.Sprintf(
-		"$ws = New-Object -ComObject WScript.Shell; $s = $ws.CreateShortcut('%s'); $s.TargetPath = '%s'; $s.WorkingDirectory = '%s'; $s.Description = '%s'; $s.Save()",
-		esc(lnkPath), esc(targetPath), esc(workDir), esc(desc),
+		"$ws = New-Object -ComObject WScript.Shell; $s = $ws.CreateShortcut('%s'); $s.TargetPath = '%s'; $s.WorkingDirectory = '%s'; $s.IconLocation = '%s,0'; $s.Description = '%s'; $s.Save()",
+		esc(lnkPath), esc(targetPath), esc(workDir), esc(targetPath), esc(desc),
 	)
 	return runHidden("powershell", "-NoProfile", "-WindowStyle", "Hidden", "-Command", ps)
 }

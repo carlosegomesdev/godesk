@@ -1,4 +1,8 @@
-# GoDesk
+<p align="center">
+  <img src="assets/logo.png" alt="GoDesk Logo" width="112" />
+</p>
+
+<h1 align="center">GoDesk</h1>
 
 **GoDesk** é a reescrita em **Go** do protocolo e núcleo de acesso remoto, construída a partir da engenharia reversa completa do código-fonte deste repositório (veja [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)).
 
