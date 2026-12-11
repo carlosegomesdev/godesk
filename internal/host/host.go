@@ -635,6 +635,7 @@ func (s *Server) videoLoop(ctx context.Context, sess *session) {
 	var lastHash uint64
 	firstFrame := true
 	startTime := time.Now()
+	lastSent := time.Time{}
 
 	for {
 		select {
@@ -656,7 +657,7 @@ func (s *Server) videoLoop(ctx context.Context, sess *session) {
 		}
 
 		h := capture.SampledHash(img)
-		if !firstFrame && h == lastHash {
+		if !firstFrame && h == lastHash && time.Since(lastSent) < 3*time.Second {
 			continue
 		}
 
@@ -686,6 +687,7 @@ func (s *Server) videoLoop(ctx context.Context, sess *session) {
 			return
 		}
 		lastHash = h
+		lastSent = time.Now()
 		firstFrame = false
 	}
 }

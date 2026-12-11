@@ -18,7 +18,8 @@ import (
 )
 
 const (
-	Version                 = "1.5.5-godesk"
+	// Numeric RustDesk-compatible protocol version (RustDesk parses dot-separated integers).
+	Version                 = "1.4.0"
 	DefaultRendezvousServer = "rs-ny.rustdesk.com"
 	DefaultServerPublicKey  = "OeVuKk5nlHiXp+APNn0Y3pC1Iwpwn44JGqrQCsWqmBw="
 	RegInterval             = 25 * time.Second

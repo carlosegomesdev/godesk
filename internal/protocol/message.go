@@ -204,6 +204,7 @@ type LoginRequest struct {
 	Password         []byte            // field 2
 	MyID             string            // field 4
 	MyName           string            // field 5
+	Option           *OptionMessage    // field 6
 	FileTransfer     *FileTransferMode // field 7
 	VideoAckRequired bool              // field 9
 	SessionID        uint64            // field 10
@@ -380,10 +381,20 @@ type SwitchDisplay struct {
 	Height  int32 // field 5
 }
 
+type SupportedDecoding struct {
+	AbilityVP9  int32 // field 1
+	AbilityH264 int32 // field 2
+	AbilityH265 int32 // field 3
+	Prefer      int32 // field 4 (0=Auto, 1=VP9, 2=H264, 3=H265, 4=VP8, 5=AV1)
+	AbilityVP8  int32 // field 5
+	AbilityAV1  int32 // field 6
+}
+
 type OptionMessage struct {
-	ImageQuality       int32 // field 1 (2=Low, 3=Balanced, 4=Best)
-	CustomImageQuality int32 // field 6 (10..100)
-	CustomFPS          int32 // field 11 (1..60)
+	ImageQuality       int32              // field 1 (2=Low, 3=Balanced, 4=Best)
+	CustomImageQuality int32              // field 6 (10..100)
+	SupportedDecoding  *SupportedDecoding // field 10
+	CustomFPS          int32              // field 11 (1..60)
 }
 
 type Misc struct {
@@ -549,12 +560,37 @@ func (f *FileTransferMode) Marshal() []byte {
 	return b
 }
 
+func (s *SupportedDecoding) Marshal() []byte {
+	var b []byte
+	b = AppendInt32(b, 1, s.AbilityVP9)
+	b = AppendInt32(b, 2, s.AbilityH264)
+	b = AppendInt32(b, 3, s.AbilityH265)
+	b = AppendInt32(b, 4, s.Prefer)
+	b = AppendInt32(b, 5, s.AbilityVP8)
+	b = AppendInt32(b, 6, s.AbilityAV1)
+	return b
+}
+
+func (o *OptionMessage) Marshal() []byte {
+	var b []byte
+	b = AppendInt32(b, 1, o.ImageQuality)
+	b = AppendInt32(b, 6, o.CustomImageQuality)
+	if o.SupportedDecoding != nil {
+		b = AppendMessage(b, 10, o.SupportedDecoding.Marshal())
+	}
+	b = AppendInt32(b, 11, o.CustomFPS)
+	return b
+}
+
 func (l *LoginRequest) Marshal() []byte {
 	var b []byte
 	b = AppendString(b, 1, l.Username)
 	b = AppendBytes(b, 2, l.Password)
 	b = AppendString(b, 4, l.MyID)
 	b = AppendString(b, 5, l.MyName)
+	if l.Option != nil {
+		b = AppendMessage(b, 6, l.Option.Marshal())
+	}
 	if l.FileTransfer != nil {
 		b = AppendMessage(b, 7, l.FileTransfer.Marshal())
 	}
@@ -764,11 +800,7 @@ func (m *Misc) Marshal() []byte {
 		sub = AppendInt32(sub, 5, m.SwitchDisplay.Height)
 		b = AppendMessage(b, 5, sub)
 	} else if m.Option != nil {
-		var sub []byte
-		sub = AppendInt32(sub, 1, m.Option.ImageQuality)
-		sub = AppendInt32(sub, 6, m.Option.CustomImageQuality)
-		sub = AppendInt32(sub, 11, m.Option.CustomFPS)
-		b = AppendMessage(b, 7, sub)
+		b = AppendMessage(b, 7, m.Option.Marshal())
 	} else if m.CloseReason != "" {
 		b = AppendString(b, 9, m.CloseReason)
 	} else if m.RefreshVideo {

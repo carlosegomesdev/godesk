@@ -12,9 +12,10 @@ import (
 )
 
 var (
-	user32                  = syscall.NewLazyDLL("user32.dll")
-	gdi32                   = syscall.NewLazyDLL("gdi32.dll")
-	procSetProcessDPIAware  = user32.NewProc("SetProcessDPIAware")
+	user32                         = syscall.NewLazyDLL("user32.dll")
+	gdi32                          = syscall.NewLazyDLL("gdi32.dll")
+	procSetProcessDpiAwarenessCtx  = user32.NewProc("SetProcessDpiAwarenessContext")
+	procSetProcessDPIAware         = user32.NewProc("SetProcessDPIAware")
 	procGetDC               = user32.NewProc("GetDC")
 	procReleaseDC           = user32.NewProc("ReleaseDC")
 	procGetSystemMetrics    = user32.NewProc("GetSystemMetrics")
@@ -108,6 +109,14 @@ type WindowsGDICapturer struct {
 // NewCapturer creates the default Windows screen capturer.
 func NewCapturer() (Capturer, error) {
 	dpiOnce.Do(func() {
+		// DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 = (DPI_AWARENESS_CONTEXT)-4
+		if procSetProcessDpiAwarenessCtx.Find() == nil {
+			const perMonitorV2 = ^uintptr(3)
+			r, _, _ := procSetProcessDpiAwarenessCtx.Call(perMonitorV2)
+			if r != 0 {
+				return
+			}
+		}
 		_, _, _ = procSetProcessDPIAware.Call()
 	})
 	c := &WindowsGDICapturer{}

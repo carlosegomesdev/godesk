@@ -129,15 +129,33 @@ func Connect(ctx context.Context, opts ConnectOptions, cb Callbacks) (*Client, e
 		myID = "godesk-web"
 	}
 
+	myPlatform := "Linux"
+	switch runtime.GOOS {
+	case "windows":
+		myPlatform = "Windows"
+	case "darwin":
+		myPlatform = "Mac OS"
+	}
+
 	pwHash := crypto.HashPassword(opts.Password, hashMsg.Salt, hashMsg.Challenge)
 	err = fc.SendMessage(&protocol.Message{
 		LoginRequest: &protocol.LoginRequest{
-			Username:   opts.Target,
-			Password:   pwHash,
-			MyID:       myID,
-			MyName:     myName,
+			Username: opts.Target,
+			Password: pwHash,
+			MyID:     myID,
+			MyName:   myName,
+			Option: &protocol.OptionMessage{
+				ImageQuality: 3, // Balanced
+				SupportedDecoding: &protocol.SupportedDecoding{
+					AbilityVP8:  1,
+					AbilityVP9:  1,
+					AbilityH264: 1,
+					AbilityAV1:  1,
+					Prefer:      4, // Prefer VP8 for universal zero-config WebCodecs compatibility
+				},
+			},
 			Version:    rendezvous.Version,
-			MyPlatform: runtime.GOOS,
+			MyPlatform: myPlatform,
 		},
 	})
 	if err != nil {

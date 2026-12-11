@@ -569,7 +569,7 @@ func (s *Server) handleViewerWS(w http.ResponseWriter, r *http.Request) {
 				ForceRelay:       m.ForceRelay || useRv,
 			}, viewer.Callbacks{
 				OnVideoFrame: func(codec string, data []byte, key bool, display int32) {
-					var tag byte = 0x01
+					var tag byte = 0x01 // JPEG
 					switch codec {
 					case "h264":
 						tag = 0x02
@@ -577,10 +577,17 @@ func (s *Server) handleViewerWS(w http.ResponseWriter, r *http.Request) {
 						tag = 0x03
 					case "vp9":
 						tag = 0x04
+					case "av1":
+						tag = 0x05
 					}
-					pkt := make([]byte, 1+len(data))
+					var flags byte
+					if key {
+						flags = 0x01
+					}
+					pkt := make([]byte, 2+len(data))
 					pkt[0] = tag
-					copy(pkt[1:], data)
+					pkt[1] = flags
+					copy(pkt[2:], data)
 					_ = ws.WriteBinary(pkt)
 				},
 				OnChat: func(text string) {
@@ -697,13 +704,16 @@ func (s *Server) handleViewerWS(w http.ResponseWriter, r *http.Request) {
 				"type":      "connected",
 				"encrypted": c.IsEncrypted(),
 				"peer": map[string]any{
-					"username": pi.Username,
-					"hostname": pi.Hostname,
-					"platform": pi.Platform,
-					"version":  pi.Version,
-					"displays": displays,
+					"username":       pi.Username,
+					"hostname":       pi.Hostname,
+					"platform":       pi.Platform,
+					"version":        pi.Version,
+					"currentDisplay": pi.CurrentDisplay,
+					"displays":       displays,
 				},
 			})
+			// Ensure host sends a fresh keyframe after the browser initializes its canvas/decoder.
+			_ = c.RequestRefresh()
 
 		case "disconnect":
 			setClient(nil)

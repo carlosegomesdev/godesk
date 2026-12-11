@@ -23,8 +23,12 @@
   let showPass = false;
   let fitCanvas = true;
   let currentPath = "";
+  let remoteDisplays = [];
+  let displayOffsetX = 0;
+  let displayOffsetY = 0;
   let remoteWidth = 1280;
   let remoteHeight = 720;
+  let activeCodecName = "";
   let frameCount = 0;
   let lastFpsTick = performance.now();
   let lastRtt = null;
@@ -454,6 +458,7 @@
 
   function setDisconnected(reason) {
     connected = false;
+    resetVideoDecoder();
     if (pingTimer) { clearInterval(pingTimer); pingTimer = null; }
     $("tabSessionBtn").classList.add("hidden");
     $("sidePanel").classList.add("hidden");
@@ -481,18 +486,30 @@
 
         const sel = $("displaySelect");
         sel.innerHTML = "";
-        (p.displays || []).forEach((d, i) => {
+        remoteDisplays = p.displays || [];
+        const curIdx = (p.currentDisplay >= 0 && p.currentDisplay < remoteDisplays.length) ? p.currentDisplay : 0;
+        remoteDisplays.forEach((d, i) => {
           const opt = document.createElement("option");
           opt.value = String(i);
           opt.textContent = `🖥 Monitor ${i + 1} (${d.width}x${d.height})`;
+          if (i === curIdx) opt.selected = true;
           sel.appendChild(opt);
-          if (i === 0) {
+          if (i === curIdx) {
+            displayOffsetX = d.x || 0;
+            displayOffsetY = d.y || 0;
             remoteWidth = d.width || 1280;
             remoteHeight = d.height || 720;
           }
         });
+        // Size canvas immediately so mouse/keyboard work even before first frame arrives.
+        canvas.width = remoteWidth;
+        canvas.height = remoteHeight;
+        ctx.fillStyle = "#111";
+        ctx.fillRect(0, 0, remoteWidth, remoteHeight);
+        resetVideoDecoder();
 
         switchWindowView("session");
+        wsSend({ type: "refresh" });
         wsSend({ type: "fs_list", path: "" });
         if (openDrawerAfterConnect) {
           openDrawerTab(openDrawerAfterConnect);
@@ -549,16 +566,142 @@
     }
   }
 
-  // --- Canvas Rendering ---
+  // --- Canvas Rendering (JPEG + GPU WebCodecs for VP8 / VP9 / H.264 / AV1) ---
   let rendering = false;
   let pendingBlob = null;
+  let videoDecoder = null;
+  let videoDecoderCodec = 0;
+  let waitingForKey = true;
+  let lastRefreshReq = 0;
+  let chunkTimestamp = 0;
+
+  const WEBCODECS_MAP = {
+    0x02: { name: "H264", codec: "avc1.42001f" },
+    0x03: { name: "VP8",  codec: "vp8" },
+    0x04: { name: "VP9",  codec: "vp09.00.10.08" },
+    0x05: { name: "AV1",  codec: "av01.0.04M.08" },
+  };
+
+  function resetVideoDecoder() {
+    if (videoDecoder) {
+      try { videoDecoder.close(); } catch (_) {}
+      videoDecoder = null;
+    }
+    videoDecoderCodec = 0;
+    waitingForKey = true;
+    activeCodecName = "";
+    chunkTimestamp = 0;
+  }
+
+  function bumpFrameStats(codecLabel) {
+    activeCodecName = codecLabel;
+    frameCount++;
+    const now = performance.now();
+    if (now - lastFpsTick >= 1000) {
+      const fps = Math.round((frameCount * 1000) / (now - lastFpsTick));
+      const rttTxt = lastRtt !== null ? `${lastRtt} ms` : "-- ms";
+      $("statsBadge").textContent = `${activeCodecName} • ${fps} FPS • ${rttTxt}`;
+      frameCount = 0;
+      lastFpsTick = now;
+    }
+  }
+
+  function ensureWebCodecsDecoder(codecByte) {
+    const spec = WEBCODECS_MAP[codecByte];
+    if (!spec || typeof VideoDecoder === "undefined") return false;
+    if (videoDecoder && videoDecoderCodec === codecByte && videoDecoder.state === "configured") {
+      return true;
+    }
+    resetVideoDecoder();
+    try {
+      videoDecoder = new VideoDecoder({
+        output: (frame) => {
+          const w = frame.displayWidth || frame.codedWidth;
+          const h = frame.displayHeight || frame.codedHeight;
+          if (w > 0 && h > 0 && (canvas.width !== w || canvas.height !== h)) {
+            canvas.width = w;
+            canvas.height = h;
+            remoteWidth = w;
+            remoteHeight = h;
+          }
+          ctx.drawImage(frame, 0, 0);
+          frame.close();
+          bumpFrameStats(spec.name);
+        },
+        error: () => {
+          resetVideoDecoder();
+          wsSend({ type: "refresh" });
+        },
+      });
+      videoDecoder.configure({
+        codec: spec.codec,
+        optimizeForLatency: true,
+      });
+      videoDecoderCodec = codecByte;
+      waitingForKey = true;
+      return true;
+    } catch (_) {
+      resetVideoDecoder();
+      return false;
+    }
+  }
+
+  function isLikelyKeyframe(codecByte, payload, flagKey) {
+    if (flagKey) return true;
+    if (codecByte === 0x03 && payload.length >= 1) {
+      // VP8 bitstream: bit 0 of frame tag == 0 means keyframe.
+      return (payload[0] & 0x01) === 0;
+    }
+    if (codecByte === 0x04 && payload.length >= 1) {
+      // VP9 uncompressed header: profile 0..2 bit 4 (0x10) == 0 often indicates keyframe.
+      return (payload[0] & 0x04) === 0;
+    }
+    return false;
+  }
 
   function handleBinaryFrame(buf) {
     const view = new Uint8Array(buf);
-    if (view.length < 2 || view[0] !== 0x01) return;
-    const blob = new Blob([view.subarray(1)], { type: "image/jpeg" });
-    if (rendering) { pendingBlob = blob; return; }
-    drawBlob(blob);
+    if (view.length < 3) return;
+    const codecByte = view[0];
+    const flagKey = (view[1] & 0x01) !== 0;
+    const payload = view.subarray(2);
+
+    if (codecByte === 0x01) {
+      const blob = new Blob([payload], { type: "image/jpeg" });
+      if (rendering) { pendingBlob = blob; return; }
+      drawBlob(blob);
+      return;
+    }
+
+    if (!WEBCODECS_MAP[codecByte]) return;
+    if (!ensureWebCodecsDecoder(codecByte)) return;
+
+    const isKey = isLikelyKeyframe(codecByte, payload, flagKey);
+    if (waitingForKey) {
+      if (!isKey) {
+        const now = performance.now();
+        if (now - lastRefreshReq > 1000) {
+          lastRefreshReq = now;
+          wsSend({ type: "refresh" });
+        }
+        return;
+      }
+      waitingForKey = false;
+    }
+
+    try {
+      // Drop non-key frames if decoder queue backs up to preserve low latency.
+      if (!isKey && videoDecoder.decodeQueueSize > 3) return;
+      chunkTimestamp += 33333;
+      videoDecoder.decode(new EncodedVideoChunk({
+        type: isKey ? "key" : "delta",
+        timestamp: chunkTimestamp,
+        data: payload,
+      }));
+    } catch (_) {
+      resetVideoDecoder();
+      wsSend({ type: "refresh" });
+    }
   }
 
   async function drawBlob(blob) {
@@ -573,16 +716,7 @@
       }
       ctx.drawImage(bmp, 0, 0);
       bmp.close();
-
-      frameCount++;
-      const now = performance.now();
-      if (now - lastFpsTick >= 1000) {
-        const fps = Math.round((frameCount * 1000) / (now - lastFpsTick));
-        const rttTxt = lastRtt !== null ? `${lastRtt} ms` : "-- ms";
-        $("statsBadge").textContent = `${fps} FPS • ${rttTxt}`;
-        frameCount = 0;
-        lastFpsTick = now;
-      }
+      bumpFrameStats("JPEG");
     } catch (_) {}
     rendering = false;
     if (pendingBlob) {
@@ -595,11 +729,13 @@
   // --- Mouse & Keyboard Capture ---
   function canvasCoords(e) {
     const r = canvas.getBoundingClientRect();
-    const x = Math.round(((e.clientX - r.left) / r.width) * remoteWidth);
-    const y = Math.round(((e.clientY - r.top) / r.height) * remoteHeight);
+    const rx = Math.round(((e.clientX - r.left) / Math.max(1, r.width)) * remoteWidth);
+    const ry = Math.round(((e.clientY - r.top) / Math.max(1, r.height)) * remoteHeight);
+    const clampedX = Math.max(0, Math.min(remoteWidth - 1, rx));
+    const clampedY = Math.max(0, Math.min(remoteHeight - 1, ry));
     return {
-      x: Math.max(0, Math.min(remoteWidth - 1, x)),
-      y: Math.max(0, Math.min(remoteHeight - 1, y)),
+      x: displayOffsetX + clampedX,
+      y: displayOffsetY + clampedY,
     };
   }
   function mapButton(btn) {
@@ -637,8 +773,15 @@
     wsSend({ type: "mouse", mask: MOUSE_WHEEL, x: dx, y: dy });
   }, { passive: false });
 
-  canvas.addEventListener("keydown", (e) => {
-    if (!connected) return;
+  function isEditableTarget(el) {
+    if (!el) return false;
+    const tag = el.tagName;
+    return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || el.isContentEditable;
+  }
+
+  window.addEventListener("keydown", (e) => {
+    if (!connected || activeView !== "session") return;
+    if (isEditableTarget(e.target)) return;
     e.preventDefault();
     const ck = CONTROL_KEY_MAP[e.key];
     if (ck) {
@@ -647,8 +790,9 @@
       wsSend({ type: "key", down: true, press: true, unicode: e.key.codePointAt(0) });
     }
   });
-  canvas.addEventListener("keyup", (e) => {
-    if (!connected) return;
+  window.addEventListener("keyup", (e) => {
+    if (!connected || activeView !== "session") return;
+    if (isEditableTarget(e.target)) return;
     e.preventDefault();
     const ck = CONTROL_KEY_MAP[e.key];
     if (ck) {
@@ -664,7 +808,16 @@
   };
 
   $("displaySelect").onchange = () => {
-    wsSend({ type: "switch_display", display: parseInt($("displaySelect").value, 10) || 0 });
+    const idx = parseInt($("displaySelect").value, 10) || 0;
+    const d = remoteDisplays[idx];
+    if (d) {
+      displayOffsetX = d.x || 0;
+      displayOffsetY = d.y || 0;
+      remoteWidth = d.width || remoteWidth;
+      remoteHeight = d.height || remoteHeight;
+    }
+    resetVideoDecoder();
+    wsSend({ type: "switch_display", display: idx });
   };
 
   $("qualitySelect").onchange = () => {
