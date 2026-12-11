@@ -49,6 +49,90 @@
   const ctx = canvas.getContext("2d");
   canvas.classList.add("fit");
 
+  // --- Suppress browser/webview inherited menus, drag navigation, and reload shortcuts ---
+  document.addEventListener("contextmenu", (e) => {
+    const t = e.target;
+    if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA")) return;
+    e.preventDefault();
+  });
+  document.addEventListener("dragover", (e) => e.preventDefault());
+  document.addEventListener("drop", (e) => e.preventDefault());
+  window.addEventListener("keydown", (e) => {
+    if (connected && activeView === "session") return;
+    if (e.key === "F5" || ((e.ctrlKey || e.metaKey) && ["r", "p", "s", "u"].includes(e.key.toLowerCase()))) {
+      e.preventDefault();
+    }
+  });
+
+  // --- Native OS Clipboard Bridge (avoids browser clipboard permission popups) ---
+  async function writeLocalClipboard(text) {
+    try {
+      await fetch("/api/local/clipboard", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text }),
+      });
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+  async function readLocalClipboard() {
+    try {
+      const res = await fetch("/api/local/clipboard");
+      if (!res.ok) return "";
+      const data = await res.json();
+      return data.text || "";
+    } catch (_) {
+      return "";
+    }
+  }
+
+  // --- Custom In-App Confirm & Prompt Dialogs (zero browser confirm/prompt popups) ---
+  let dialogResolver = null;
+  function closeDialog(result) {
+    $("dialogModal").classList.add("hidden");
+    const r = dialogResolver;
+    dialogResolver = null;
+    if (r) r(result);
+  }
+  $("dialogCloseBtn").onclick = () => closeDialog(null);
+  $("dialogCancelBtn").onclick = () => closeDialog(null);
+  $("dialogOkBtn").onclick = () => {
+    const isPrompt = !$("dialogInputWrap").classList.contains("hidden");
+    closeDialog(isPrompt ? $("dialogInput").value : true);
+  };
+  $("dialogInput").onkeydown = (e) => {
+    if (e.key === "Enter") $("dialogOkBtn").click();
+    if (e.key === "Escape") closeDialog(null);
+  };
+
+  function appConfirm(title, message, okLabel = "Confirmar") {
+    return new Promise((resolve) => {
+      dialogResolver = resolve;
+      $("dialogTitle").textContent = title;
+      $("dialogMessage").textContent = message;
+      $("dialogInputWrap").classList.add("hidden");
+      $("dialogOkBtn").textContent = okLabel;
+      $("dialogModal").classList.remove("hidden");
+      setTimeout(() => $("dialogOkBtn").focus(), 30);
+    });
+  }
+
+  function appPrompt(title, message, placeholder = "") {
+    return new Promise((resolve) => {
+      dialogResolver = resolve;
+      $("dialogTitle").textContent = title;
+      $("dialogMessage").textContent = message;
+      $("dialogInput").value = "";
+      $("dialogInput").placeholder = placeholder;
+      $("dialogInputWrap").classList.remove("hidden");
+      $("dialogOkBtn").textContent = "OK";
+      $("dialogModal").classList.remove("hidden");
+      setTimeout(() => $("dialogInput").focus(), 30);
+    });
+  }
+
   // --- Toast Helper ---
   let toastTimer = null;
   function showToast(msg) {
@@ -328,10 +412,10 @@
   };
 
   document.querySelectorAll("[data-copy]").forEach((btn) => {
-    btn.onclick = () => {
+    btn.onclick = async () => {
       const id = btn.dataset.copy;
       const val = id === "localPassRaw" ? localPassword : $(id).textContent;
-      navigator.clipboard?.writeText(val);
+      await writeLocalClipboard(val);
       showToast("Copiado para a área de transferência!");
     };
   });
@@ -545,7 +629,7 @@
         break;
       case "clipboard":
         if (msg.text) {
-          navigator.clipboard?.writeText(msg.text).catch(() => {});
+          writeLocalClipboard(msg.text);
           showToast("Área de transferência recebida do computador remoto");
         }
         break;
@@ -746,7 +830,7 @@
   canvas.addEventListener("mousemove", (e) => {
     if (!connected) return;
     const now = performance.now();
-    if (now - lastMoveSent < 16) return;
+    if (now - lastMoveSent < 10) return;
     lastMoveSent = now;
     const { x, y } = canvasCoords(e);
     wsSend({ type: "mouse", mask: MOUSE_MOVE, x, y });
@@ -835,15 +919,13 @@
   };
 
   $("clipSyncBtn").onclick = async () => {
-    try {
-      const txt = await navigator.clipboard.readText();
-      if (txt) {
-        wsSend({ type: "clipboard", text: txt });
-        showToast("Texto enviado para a área de transferência remota!");
-      }
-    } catch (_) {
-      const txt = prompt("Cole o texto para enviar à área de transferência remota:");
-      if (txt) wsSend({ type: "clipboard", text: txt });
+    const txt = await readLocalClipboard();
+    if (txt) {
+      wsSend({ type: "clipboard", text: txt });
+      showToast("Área de transferência enviada para o computador remoto!");
+    } else {
+      const manual = await appPrompt("Enviar Texto", "Sua área de transferência está vazia. Digite ou cole um texto:", "Texto para enviar...");
+      if (manual) wsSend({ type: "clipboard", text: manual });
     }
   };
 
@@ -966,8 +1048,9 @@
       if (e.type !== 3) {
         const del = document.createElement("button");
         del.className = "btn small"; del.textContent = "✕"; del.title = "Excluir";
-        del.onclick = () => {
-          if (confirm(`Excluir ${e.name}?`)) wsSend({ type: "fs_delete", path: fullPath, isDir });
+        del.onclick = async () => {
+          const ok = await appConfirm("Excluir Item", `Deseja excluir "${e.name}" no computador remoto?`, "Excluir");
+          if (ok) wsSend({ type: "fs_delete", path: fullPath, isDir });
         };
         btns.appendChild(del);
       }
@@ -979,8 +1062,8 @@
   $("fsUpBtn").onclick = () => wsSend({ type: "fs_list", path: parentRemotePath(currentPath) });
   $("fsDrivesBtn").onclick = () => wsSend({ type: "fs_list", path: "/" });
   $("fsRefreshBtn").onclick = () => wsSend({ type: "fs_list", path: currentPath });
-  $("fsMkdirBtn").onclick = () => {
-    const name = prompt("Nome da nova pasta:");
+  $("fsMkdirBtn").onclick = async () => {
+    const name = await appPrompt("Nova Pasta", "Informe o nome da pasta a criar no computador remoto:", "Nova pasta");
     if (name && name.trim()) wsSend({ type: "fs_mkdir", path: joinRemotePath(currentPath, name.trim()) });
   };
   $("fsUploadInput").onchange = async (e) => {
@@ -1135,7 +1218,12 @@
 
   async function runApplyUpdate() {
     if (!latestUpdateInfo || !latestUpdateInfo.updateAvailable) return;
-    if (!confirm(`Baixar e instalar a atualização ${latestUpdateInfo.latestVersion}? O GoDesk será reiniciado automaticamente.`)) return;
+    const ok = await appConfirm(
+      "Atualizar GoDesk",
+      `Baixar e instalar a versão ${latestUpdateInfo.latestVersion}? O GoDesk será reiniciado automaticamente.`,
+      "Atualizar"
+    );
+    if (!ok) return;
     showToast(`Baixando ${latestUpdateInfo.latestVersion}...`);
     $("updateStatusText").textContent = `Baixando e verificando SHA-256 de ${latestUpdateInfo.latestVersion}...`;
     $("applyUpdateBtn").disabled = true;
@@ -1162,9 +1250,10 @@
   $("updatePillBtn").onclick = () => { openSettingsModal("stabAbout"); };
 
   $("shutdownBtn").onclick = async () => {
-    if (!confirm("Deseja encerrar o GoDesk?")) return;
+    const ok = await appConfirm("Encerrar GoDesk", "Deseja encerrar o GoDesk e fechar todas as conexões ativas?", "Encerrar");
+    if (!ok) return;
     try { await fetch("/api/shutdown", { method: "POST" }); } catch (_) {}
-    document.body.innerHTML = `<div style="display:grid;place-items:center;height:100vh;color:#9aa0ab"><h2>GoDesk encerrado. Você pode fechar esta janela.</h2></div>`;
+    document.body.innerHTML = `<div style="display:grid;place-items:center;height:100vh;color:#9aa0ab"><h2>GoDesk encerrado.</h2></div>`;
     window.close();
   };
 

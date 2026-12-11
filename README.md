@@ -26,14 +26,17 @@
 
 ## Setup (Instalador Windows) & Deploy Automático
 
-### 1. Compilar o Instalador Localmente
+### 1. Compilar para Todas as Plataformas Localmente
 ```powershell
 .\scripts\build-release.ps1
 ```
 Isso gera em `dist/`:
-- `dist\GoDesk.exe` — executável portátil (Windows GUI, sem janela de console)
-- `dist\GoDesk-Setup.exe` — instalador Windows nativo (instala em `%LOCALAPPDATA%\GoDesk`, cria atalhos na Área de Trabalho e Menu Iniciar, registra Desinstalar no Painel de Controle e preserva seu `godesk.json`)
-- `dist\SHA256SUMS.txt` — hashes SHA-256 para validação do auto-updater
+- `dist\GoDesk-Setup-x64.exe` — Instalador Windows 64-bit (com atalhos e registro em Adicionar/Remover Programas)
+- `dist\GoDesk-Setup-x86.exe` — Instalador Windows 32-bit (x86)
+- `dist\GoDesk-windows-x64.exe` / `dist\GoDesk-windows-x86.exe` — Executáveis portáteis Windows (64-bit e 32-bit)
+- `dist\godesk-macos-amd64` / `dist\godesk-macos-arm64` — Binários macOS (Intel e Apple Silicon)
+- `dist\godesk-linux-amd64` / `dist\godesk-linux-arm64` — Binários Linux (x64 e ARM64)
+- `dist\SHA256SUMS.txt` — Hashes SHA-256 para validação do auto-updater
 
 ### 2. Publicar Nova Versão (Deploy Automático)
 Sempre que o arquivo `VERSION` for alterado na branch `main`, o workflow `.github/workflows/release.yml` executa os testes, compila `GoDesk.exe` + `GoDesk-Setup.exe` e publica automaticamente a **GitHub Release**.

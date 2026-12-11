@@ -51,7 +51,7 @@ const (
 	smCYVirtualScreen = 79
 )
 
-// Win32 INPUT structs matching 64-bit Windows ABI (40 bytes total).
+// Win32 MOUSEINPUT and KEYBDINPUT structs (padded into INPUT in input_windows_64.go / input_windows_32.go).
 type mouseInput struct {
 	dx          int32
 	dy          int32
@@ -67,19 +67,6 @@ type keybdInput struct {
 	dwFlags     uint32
 	time        uint32
 	dwExtraInfo uintptr
-}
-
-type winMouseInputEvent struct {
-	typ uint32
-	_   uint32 // alignment padding on 64-bit Windows
-	mi  mouseInput
-}
-
-type winKeybdInputEvent struct {
-	typ uint32
-	_   uint32
-	ki  keybdInput
-	_   [8]byte // pad union to match MOUSEINPUT size
 }
 
 type WindowsInjector struct{}

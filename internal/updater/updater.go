@@ -90,9 +90,18 @@ func Check(ctx context.Context) (*CheckResult, error) {
 		return nil, err
 	}
 
-	wantAsset := "GoDesk.exe"
-	if runtime.GOOS != "windows" {
-		wantAsset = "godesk-" + runtime.GOOS + "-" + runtime.GOARCH
+	var wantAssets []string
+	switch runtime.GOOS {
+	case "windows":
+		if runtime.GOARCH == "386" {
+			wantAssets = []string{"GoDesk-windows-x86.exe"}
+		} else {
+			wantAssets = []string{"GoDesk-windows-x64.exe", "GoDesk.exe"}
+		}
+	case "darwin":
+		wantAssets = []string{"godesk-macos-" + runtime.GOARCH}
+	default:
+		wantAssets = []string{"godesk-" + runtime.GOOS + "-" + runtime.GOARCH}
 	}
 
 	res := &CheckResult{
@@ -102,11 +111,19 @@ func Check(ctx context.Context) (*CheckResult, error) {
 		ReleaseNotes:    rel.Body,
 		ReleaseURL:      rel.HTMLURL,
 	}
-	for _, a := range rel.Assets {
-		if strings.EqualFold(a.Name, wantAsset) {
-			res.AssetName = a.Name
-			res.DownloadURL = a.BrowserDownloadURL
+	for _, want := range wantAssets {
+		for _, a := range rel.Assets {
+			if strings.EqualFold(a.Name, want) {
+				res.AssetName = a.Name
+				res.DownloadURL = a.BrowserDownloadURL
+				break
+			}
 		}
+		if res.DownloadURL != "" {
+			break
+		}
+	}
+	for _, a := range rel.Assets {
 		if strings.EqualFold(a.Name, "SHA256SUMS.txt") {
 			res.ChecksumsURL = a.BrowserDownloadURL
 		}

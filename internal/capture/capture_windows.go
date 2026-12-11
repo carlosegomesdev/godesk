@@ -104,6 +104,7 @@ type WindowsGDICapturer struct {
 	mu       sync.Mutex
 	displays []Display
 	pixBuf   []byte
+	rgbaImg  *image.RGBA
 }
 
 // NewCapturer creates the default Windows screen capturer.
@@ -243,8 +244,11 @@ func (c *WindowsGDICapturer) CaptureRGBA(displayIdx int) (*image.RGBA, error) {
 		return nil, fmt.Errorf("capture: GetDIBits failed: %w", err)
 	}
 
-	img := image.NewRGBA(image.Rect(0, 0, d.Width, d.Height))
-	dst := img.Pix
+	// Reuse RGBA buffer across frames to eliminate 8+ MB per-frame GC allocations.
+	if c.rgbaImg == nil || c.rgbaImg.Bounds().Dx() != d.Width || c.rgbaImg.Bounds().Dy() != d.Height {
+		c.rgbaImg = image.NewRGBA(image.Rect(0, 0, d.Width, d.Height))
+	}
+	dst := c.rgbaImg.Pix
 	// Convert BGRA -> RGBA.
 	for i := 0; i < byteLen; i += 4 {
 		dst[i+0] = bgra[i+2] // R
@@ -252,7 +256,7 @@ func (c *WindowsGDICapturer) CaptureRGBA(displayIdx int) (*image.RGBA, error) {
 		dst[i+2] = bgra[i+0] // B
 		dst[i+3] = 0xFF      // A
 	}
-	return img, nil
+	return c.rgbaImg, nil
 }
 
 func (c *WindowsGDICapturer) Close() error {

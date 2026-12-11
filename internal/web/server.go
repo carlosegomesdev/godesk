@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"godesk/internal/clipboard"
 	"godesk/internal/host"
 	"godesk/internal/lan"
 	"godesk/internal/protocol"
@@ -71,6 +72,7 @@ type Server struct {
 	hostServer *host.Server
 	lanSvc     *lan.Service
 	store      Store
+	clip       clipboard.Provider
 	onShutdown func()
 
 	chatMu    sync.Mutex
@@ -86,6 +88,7 @@ func NewServer(addr string, hostSrv *host.Server, lanSvc *lan.Service, store Sto
 		hostServer: hostSrv,
 		lanSvc:     lanSvc,
 		store:      store,
+		clip:       clipboard.New(),
 		onShutdown: onShutdown,
 	}
 }
@@ -118,6 +121,7 @@ func (s *Server) Run(ctx context.Context) error {
 	mux.HandleFunc("/api/host/disconnect", s.handleHostDisconnect)
 	mux.HandleFunc("/api/peers/recent", s.handleRecents)
 	mux.HandleFunc("/api/lan/probe", s.handleLANProbe)
+	mux.HandleFunc("/api/local/clipboard", s.handleLocalClipboard)
 	mux.HandleFunc("/api/update/check", s.handleUpdateCheck)
 	mux.HandleFunc("/api/update/apply", s.handleUpdateApply)
 	mux.HandleFunc("/api/shutdown", s.handleShutdown)
@@ -343,6 +347,27 @@ func (s *Server) handleLANProbe(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) handleLocalClipboard(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	switch r.Method {
+	case http.MethodGet:
+		txt, _ := s.clip.ReadText()
+		_ = json.NewEncoder(w).Encode(map[string]string{"text": txt})
+	case http.MethodPost:
+		var body struct {
+			Text string `json:"text"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			http.Error(w, "invalid json", http.StatusBadRequest)
+			return
+		}
+		_ = s.clip.WriteText(body.Text)
+		w.WriteHeader(http.StatusNoContent)
+	default:
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+	}
 }
 
 func (s *Server) handleUpdateCheck(w http.ResponseWriter, r *http.Request) {

@@ -1,7 +1,8 @@
 <!DOCTYPE html>
-<html lang="pt-BR" data-theme="dark">
+<html lang="pt-BR" translate="no" data-theme="dark">
 <head>
   <meta charset="UTF-8" />
+  <meta name="google" content="notranslate" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>GoDesk</title>
   <link rel="icon" type="image/x-icon" href="favicon.ico" />
@@ -350,6 +351,26 @@
             </div>
           </div>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 3: NATIVE IN-APP DIALOG (replaces browser confirm/prompt) -->
+  <div id="dialogModal" class="modal-backdrop hidden">
+    <div class="modal small-modal">
+      <div class="modal-header">
+        <h3 id="dialogTitle">Confirmação</h3>
+        <button class="mini-icon" id="dialogCloseBtn">✕</button>
+      </div>
+      <div class="modal-body">
+        <p id="dialogMessage" class="modal-sub"></p>
+        <div id="dialogInputWrap" class="form-group hidden">
+          <input id="dialogInput" type="text" autocomplete="off" />
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button id="dialogCancelBtn" class="btn">Cancelar</button>
+        <button id="dialogOkBtn" class="btn primary">OK</button>
       </div>
     </div>
   </div>
