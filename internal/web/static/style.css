@@ -90,6 +90,17 @@ body {
 .tab-close:hover { background: var(--danger); color: #fff; }
 
 .tabbar-actions { display: flex; align-items: center; gap: 6px; }
+.update-pill {
+  background: var(--accent);
+  color: #fff;
+  border: none;
+  border-radius: 999px;
+  padding: 4px 11px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.update-pill:hover { background: var(--accent-hover); }
 .icon-btn {
   width: 30px; height: 30px;
   border: none;

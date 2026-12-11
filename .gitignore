@@ -5,6 +5,7 @@
 *.dylib
 /godesk
 dist/
+cmd/godesk-setup/payload/*.exe
 
 # Local runtime config (contains private Ed25519 key & access passwords — NEVER commit!)
 godesk.json

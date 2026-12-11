@@ -1,0 +1,102 @@
+name: Release GoDesk
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - VERSION
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.23"
+
+      - name: Read VERSION
+        id: ver
+        shell: pwsh
+        run: |
+          $raw = (Get-Content VERSION -Raw).Trim()
+          if (-not $raw.StartsWith("v")) { $tag = "v$raw" } else { $tag = $raw }
+          "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          Write-Host "Target release tag: $tag"
+
+      - name: Check if release already exists
+        id: exists
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = "${{ steps.ver.outputs.tag }}"
+          gh release view $tag 2>$null
+          if ($LASTEXITCODE -eq 0) {
+            "already_exists=true" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+            Write-Host "Release $tag already exists; skipping publish."
+          } else {
+            "already_exists=false" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          }
+
+      - name: Run unit and integration tests
+        if: steps.exists.outputs.already_exists != 'true'
+        shell: pwsh
+        run: |
+          go test -v ./...
+
+      - name: Build GoDesk.exe and GoDesk-Setup.exe
+        if: steps.exists.outputs.already_exists != 'true'
+        shell: pwsh
+        run: |
+          $tag = "${{ steps.ver.outputs.tag }}"
+          $repo = "${{ github.repository }}"
+          $env:CGO_ENABLED = "0"
+          $env:GOOS = "windows"
+          $env:GOARCH = "amd64"
+
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          New-Item -ItemType Directory -Force -Path cmd/godesk-setup/payload | Out-Null
+
+          $appLdflags = "-s -w -H=windowsgui -X godesk/internal/updater.Version=$tag -X godesk/internal/updater.Repo=$repo"
+          go build -trimpath -ldflags="$appLdflags" -o dist/GoDesk.exe ./cmd/godesk
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          Copy-Item dist/GoDesk.exe cmd/godesk-setup/payload/GoDesk.exe -Force
+
+          $setupLdflags = "-s -w -H=windowsgui -X main.AppVersion=$tag"
+          go build -tags setuppayload -trimpath -ldflags="$setupLdflags" -o dist/GoDesk-Setup.exe ./cmd/godesk-setup
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          $hApp = (Get-FileHash dist/GoDesk.exe -Algorithm SHA256).Hash.ToLower()
+          $hSetup = (Get-FileHash dist/GoDesk-Setup.exe -Algorithm SHA256).Hash.ToLower()
+          @(
+            "$hApp  GoDesk.exe"
+            "$hSetup  GoDesk-Setup.exe"
+          ) | Set-Content -Encoding Ascii dist/SHA256SUMS.txt
+
+          Get-ChildItem dist | Format-Table Name, Length
+
+      - name: Publish GitHub Release
+        if: steps.exists.outputs.already_exists != 'true'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = "${{ steps.ver.outputs.tag }}"
+          gh release create $tag `
+            dist/GoDesk-Setup.exe `
+            dist/GoDesk.exe `
+            dist/SHA256SUMS.txt `
+            --title "GoDesk $tag" `
+            --generate-notes

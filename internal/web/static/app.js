@@ -106,7 +106,11 @@
       const res = await fetch("/api/status");
       const data = await res.json();
 
-      if (data.version) $("appVersion").textContent = data.version;
+      if (data.version) {
+        $("appVersion").textContent = data.version;
+        $("aboutVerBadge").textContent = data.version;
+      }
+      if (data.update) renderUpdateBanner(data.update);
       if (data.publicKey) $("aboutPubKey").textContent = data.publicKey;
 
       if (data.hostActive) {
@@ -938,6 +942,71 @@
     const ok = await saveFixedPassword({ fixedPassword: "", passwordMode: mode }, "Senha fixa removida.");
     if (ok) $("fixedPassInput").value = "";
   };
+
+  // --- Auto-Updater UI ---
+  let latestUpdateInfo = null;
+  function renderUpdateBanner(info) {
+    latestUpdateInfo = info;
+    const pill = $("updatePillBtn");
+    const applyBtn = $("applyUpdateBtn");
+    const statusTxt = $("updateStatusText");
+    if (info && info.updateAvailable) {
+      pill.textContent = `✨ Atualizar para ${info.latestVersion}`;
+      pill.classList.remove("hidden");
+      applyBtn.textContent = `Atualizar para ${info.latestVersion}`;
+      applyBtn.classList.remove("hidden");
+      statusTxt.textContent = `Nova versão disponível: ${info.latestVersion} (atual: ${info.currentVersion})`;
+    } else {
+      pill.classList.add("hidden");
+      applyBtn.classList.add("hidden");
+      if (info && info.currentVersion) {
+        statusTxt.textContent = `Você já está na versão mais recente (${info.currentVersion}).`;
+      }
+    }
+  }
+
+  async function runCheckUpdate() {
+    $("updateStatusText").textContent = "Verificando atualizações no GitHub...";
+    try {
+      const res = await fetch("/api/update/check");
+      const data = await res.json();
+      if (!res.ok) {
+        $("updateStatusText").textContent = `Erro ao verificar: ${data.error || res.status}`;
+        return;
+      }
+      renderUpdateBanner(data);
+    } catch (e) {
+      $("updateStatusText").textContent = "Falha de rede ao verificar atualizações.";
+    }
+  }
+
+  async function runApplyUpdate() {
+    if (!latestUpdateInfo || !latestUpdateInfo.updateAvailable) return;
+    if (!confirm(`Baixar e instalar a atualização ${latestUpdateInfo.latestVersion}? O GoDesk será reiniciado automaticamente.`)) return;
+    showToast(`Baixando ${latestUpdateInfo.latestVersion}...`);
+    $("updateStatusText").textContent = `Baixando e verificando SHA-256 de ${latestUpdateInfo.latestVersion}...`;
+    $("applyUpdateBtn").disabled = true;
+    $("updatePillBtn").disabled = true;
+    try {
+      const res = await fetch("/api/update/apply", { method: "POST" });
+      const data = await res.json();
+      if (!res.ok) {
+        $("updateStatusText").textContent = `Erro: ${data.error || "falha ao atualizar"}`;
+        showToast(data.error || "Falha ao atualizar");
+        $("applyUpdateBtn").disabled = false;
+        $("updatePillBtn").disabled = false;
+        return;
+      }
+      showToast(`Atualizado para ${data.version}! Reiniciando...`);
+      setTimeout(() => location.reload(), 2200);
+    } catch (_) {
+      setTimeout(() => location.reload(), 2500);
+    }
+  }
+
+  $("checkUpdateBtn").onclick = runCheckUpdate;
+  $("applyUpdateBtn").onclick = runApplyUpdate;
+  $("updatePillBtn").onclick = () => { openSettingsModal("stabAbout"); };
 
   $("shutdownBtn").onclick = async () => {
     if (!confirm("Deseja encerrar o GoDesk?")) return;

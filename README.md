@@ -20,6 +20,29 @@
 - **Binário Único com Interface Web Embutida (`//go:embed`)**:
   - Interface escura em HTML5 Canvas + WebSocket RFC 6455 em Go puro (`http://127.0.0.1:8080`).
 
+## Setup (Instalador Windows) & Deploy Automático
+
+### 1. Compilar o Instalador Localmente
+```powershell
+cd godesk
+.\scripts\build-release.ps1
+```
+Isso gera em `dist/`:
+- `dist\GoDesk.exe` — executável portátil (Windows GUI, sem console)
+- `dist\GoDesk-Setup.exe` — instalador Windows nativo (instala em `%LOCALAPPDATA%\GoDesk`, cria atalhos na Área de Trabalho e Menu Iniciar, registra Desinstalar no Painel de Controle e preserva seu `godesk.json`)
+- `dist\SHA256SUMS.txt` — hashes SHA-256 para validação do auto-updater
+
+### 2. Publicar Nova Versão (Deploy Automático)
+Sempre que o arquivo `VERSION` for alterado na branch `main`, o workflow `.github/workflows/release.yml` executa os testes, compila `GoDesk.exe` + `GoDesk-Setup.exe` e publica automaticamente a **GitHub Release**.
+
+Atalho em 1 comando:
+```powershell
+.\scripts\release.ps1 0.2.1
+```
+
+### 3. Atualização Automática no App
+O **GoDesk** verifica automaticamente novas releases no GitHub ao abrir (e a cada 30 min, ou em **Configurações → Sobre → Verificar Atualizações**). Quando houver versão nova, exibe o botão **✨ Atualizar** no topo — ao clicar, baixa o novo `GoDesk.exe`, valida o SHA-256, substitui o binário e reinicia automaticamente.
+
 ## Como Compilar e Executar
 
 > **Pré-requisito:** Go 1.22+ instalado (`https://go.dev/dl/` ou `winget install GoLang.Go`).

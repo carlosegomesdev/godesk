@@ -18,6 +18,7 @@ import (
 	"godesk/internal/lan"
 	"godesk/internal/protocol"
 	"godesk/internal/rendezvous"
+	"godesk/internal/updater"
 	"godesk/internal/viewer"
 )
 
@@ -74,6 +75,9 @@ type Server struct {
 
 	chatMu    sync.Mutex
 	hostChats []HostChatEntry
+
+	updateMu   sync.RWMutex
+	lastUpdate *updater.CheckResult
 }
 
 func NewServer(addr string, hostSrv *host.Server, lanSvc *lan.Service, store Store, onShutdown func()) *Server {
@@ -114,8 +118,35 @@ func (s *Server) Run(ctx context.Context) error {
 	mux.HandleFunc("/api/host/disconnect", s.handleHostDisconnect)
 	mux.HandleFunc("/api/peers/recent", s.handleRecents)
 	mux.HandleFunc("/api/lan/probe", s.handleLANProbe)
+	mux.HandleFunc("/api/update/check", s.handleUpdateCheck)
+	mux.HandleFunc("/api/update/apply", s.handleUpdateApply)
 	mux.HandleFunc("/api/shutdown", s.handleShutdown)
 	mux.HandleFunc("/ws/viewer", s.handleViewerWS)
+
+	// Background automatic update check on startup and every 30 minutes.
+	go func() {
+		checkOnce := func() {
+			checkCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+			defer cancel()
+			if res, err := updater.Check(checkCtx); err == nil {
+				s.updateMu.Lock()
+				s.lastUpdate = res
+				s.updateMu.Unlock()
+			}
+		}
+		time.Sleep(3 * time.Second)
+		checkOnce()
+		ticker := time.NewTicker(30 * time.Minute)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				checkOnce()
+			}
+		}
+	}()
 
 	srv := &http.Server{
 		Addr:    s.addr,
@@ -144,10 +175,15 @@ func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
 	s.chatMu.Unlock()
 
 	resp := map[string]any{
-		"version":    rendezvous.Version,
+		"version":    updater.Version,
 		"hostActive": s.hostServer != nil,
 		"hostChats":  chats,
 	}
+	s.updateMu.RLock()
+	if s.lastUpdate != nil {
+		resp["update"] = s.lastUpdate
+	}
+	s.updateMu.RUnlock()
 	if s.hostServer != nil {
 		cfg := s.hostServer.Config()
 		ps := s.hostServer.PasswordSettings()
@@ -303,6 +339,59 @@ func (s *Server) handleLANProbe(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) handleUpdateCheck(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(r.Context(), 12*time.Second)
+	defer cancel()
+	res, err := updater.Check(ctx)
+	w.Header().Set("Content-Type", "application/json")
+	if err != nil {
+		w.WriteHeader(http.StatusBadGateway)
+		_ = json.NewEncoder(w).Encode(map[string]any{"error": err.Error(), "currentVersion": updater.Version})
+		return
+	}
+	s.updateMu.Lock()
+	s.lastUpdate = res
+	s.updateMu.Unlock()
+	_ = json.NewEncoder(w).Encode(res)
+}
+
+func (s *Server) handleUpdateApply(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	ctx, cancel := context.WithTimeout(r.Context(), 120*time.Second)
+	defer cancel()
+
+	info, err := updater.Check(ctx)
+	if err != nil {
+		w.WriteHeader(http.StatusBadGateway)
+		_ = json.NewEncoder(w).Encode(map[string]any{"error": err.Error()})
+		return
+	}
+	if !info.UpdateAvailable || info.DownloadURL == "" {
+		w.WriteHeader(http.StatusBadRequest)
+		_ = json.NewEncoder(w).Encode(map[string]any{"error": "Você já está na versão mais recente (" + updater.Version + ")."})
+		return
+	}
+	if err := updater.Apply(ctx, info); err != nil {
+		w.WriteHeader(http.StatusInternalServerError)
+		_ = json.NewEncoder(w).Encode(map[string]any{"error": err.Error()})
+		return
+	}
+	_ = json.NewEncoder(w).Encode(map[string]any{
+		"status":  "updating",
+		"version": info.LatestVersion,
+	})
+	if s.onShutdown != nil {
+		go func() {
+			time.Sleep(250 * time.Millisecond)
+			s.onShutdown()
+		}()
+	}
 }
 
 func (s *Server) handleShutdown(w http.ResponseWriter, r *http.Request) {

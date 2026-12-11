@@ -20,6 +20,7 @@ import (
 	"godesk/internal/host"
 	"godesk/internal/lan"
 	"godesk/internal/rendezvous"
+	"godesk/internal/updater"
 	"godesk/internal/web"
 )
 
@@ -278,6 +279,7 @@ func main() {
 		secureDirect  = flag.Bool("secure-direct", true, "Require NaCl encryption handshake on direct TCP connections")
 		webAddr       = flag.String("web-addr", "127.0.0.1:8080", "Embedded App UI HTTP listen address")
 		noWindow      = flag.Bool("no-window", false, "Do not automatically open the desktop app window")
+		afterUpdate   = flag.Bool("after-update", false, "Internal flag: wait for previous instance to exit after self-update")
 		rvServer      = flag.String("rendezvous", "", "Optional RustDesk hbbs rendezvous server (host[:21116])")
 		relayServer   = flag.String("relay", "", "Optional RustDesk hbbr relay server (host[:21117])")
 		serverKey     = flag.String("key", "", "Optional hbbs Ed25519 public key (base64)")
@@ -287,7 +289,18 @@ func main() {
 	)
 	flag.Parse()
 
+	updater.CleanupOldBinary()
+
 	webURL := "http://" + *webAddr
+
+	// After a self-update, wait briefly for the previous process to close ports.
+	if *afterUpdate {
+		deadline := time.Now().Add(6 * time.Second)
+		for time.Now().Before(deadline) && isAlreadyRunning(webURL) {
+			time.Sleep(150 * time.Millisecond)
+		}
+		updater.CleanupOldBinary()
+	}
 
 	// Single-instance behavior: if GoDesk is already running, just bring up the app window.
 	if (*mode == "both" || *mode == "web") && isAlreadyRunning(webURL) {

@@ -22,6 +22,7 @@
     </div>
 
     <div class="tabbar-actions">
+      <button id="updatePillBtn" class="update-pill hidden" title="Nova versão disponível no GitHub">✨ Atualizar</button>
       <button id="themeToggleBtn" class="icon-btn" title="Alternar tema Claro / Escuro">☀</button>
       <button id="openSettingsBtn" class="icon-btn" title="Configurações">⚙</button>
       <button id="shutdownBtn" class="icon-btn danger-hover" title="Encerrar GoDesk">⏻</button>
@@ -333,8 +334,14 @@
 
           <!-- Sobre -->
           <div id="stabAbout" class="stab-pane">
-            <h4>GoDesk Remote Desktop</h4>
+            <h4>GoDesk Remote Desktop <span id="aboutVerBadge" class="pill ok">v0.2.0</span></h4>
             <p class="modal-sub">Reescrita em Go puro baseada na engenharia reversa do protocolo RustDesk (BytesCodec + Protobuf v3 + Ed25519 + NaCl Box/SecretBox).</p>
+            <div class="btn-row">
+              <button id="checkUpdateBtn" class="btn">Verificar Atualizações</button>
+              <button id="applyUpdateBtn" class="btn primary hidden">Atualizar e Reiniciar</button>
+            </div>
+            <div id="updateStatusText" class="modal-sub"></div>
+            <hr class="divider" />
             <div class="form-group">
               <label>Chave Pública Ed25519 deste Dispositivo</label>
               <code id="aboutPubKey" class="block-code">---</code>
