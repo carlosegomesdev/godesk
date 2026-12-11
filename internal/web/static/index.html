@@ -9,7 +9,7 @@
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <!-- RustDesk-style Window Tab Bar -->
+  <!-- Window Tab Bar -->
   <header class="tabbar">
     <div class="window-tabs">
       <button id="tabHomeBtn" class="win-tab active">
@@ -31,7 +31,7 @@
     </div>
   </header>
 
-  <!-- VIEW 1: HOME (RustDesk 2-column Desktop Layout) -->
+  <!-- VIEW 1: HOME (2-column Desktop Layout) -->
   <div id="homeView" class="home-view">
     <!-- Left Sidebar: Seu Desktop -->
     <aside class="left-pane">
@@ -112,7 +112,7 @@
         <div id="connectError" class="alert hidden"></div>
       </div>
 
-      <!-- Device Tabs (RustDesk style) -->
+      <!-- Device Tabs -->
       <div class="device-tabs-row">
         <div class="device-tabs">
           <button class="dev-tab active" data-devtab="recents">Sessões Recentes</button>
@@ -130,7 +130,7 @@
     </section>
   </div>
 
-  <!-- VIEW 2: ACTIVE REMOTE SESSION (RustDesk Floating Toolbar + Canvas + Drawer) -->
+  <!-- VIEW 2: ACTIVE REMOTE SESSION (Floating Toolbar + Canvas + Drawer) -->
   <div id="sessionView" class="session-view hidden">
     <!-- Floating Collapsible Center Toolbar -->
     <div id="floatingBarWrap" class="floating-bar-wrap">
@@ -216,7 +216,7 @@
     </div>
   </div>
 
-  <!-- MODAL 1: PASSWORD PROMPT (RustDesk style) -->
+  <!-- MODAL 1: PASSWORD PROMPT -->
   <div id="authModal" class="modal-backdrop hidden">
     <div class="modal small-modal">
       <div class="modal-header">
@@ -241,7 +241,7 @@
     </div>
   </div>
 
-  <!-- MODAL 2: SETTINGS (RustDesk style sidebar modal) -->
+  <!-- MODAL 2: SETTINGS -->
   <div id="settingsModal" class="modal-backdrop hidden">
     <div class="modal settings-modal">
       <div class="modal-header">
@@ -263,8 +263,8 @@
             <div class="form-group">
               <label>Tema da Interface</label>
               <select id="setTheme">
-                <option value="dark">Escuro (RustDesk Dark)</option>
-                <option value="light">Claro (RustDesk Light)</option>
+                <option value="dark">Escuro (Dark)</option>
+                <option value="light">Claro (Light)</option>
               </select>
             </div>
             <div class="form-row-2">
@@ -307,7 +307,7 @@
             <label class="switch-row"><input id="permKeyboard" type="checkbox" checked /> Permitir controle de teclado e mouse</label>
             <label class="switch-row"><input id="permClipboard" type="checkbox" checked /> Permitir sincronização de área de transferência</label>
             <label class="switch-row"><input id="permFiles" type="checkbox" checked /> Permitir transferência de arquivos</label>
-            <label class="switch-row"><input id="permSecureDirect" type="checkbox" checked /> Exigir criptografia NaCl em acesso direto (desmarque para clientes RustDesk diretos)</label>
+            <label class="switch-row"><input id="permSecureDirect" type="checkbox" checked /> Exigir criptografia NaCl em acesso direto</label>
             <div class="btn-row" style="margin-top:10px">
               <button id="saveSecurityBtn" class="btn primary">Salvar Permissões</button>
               <span id="securityFeedback" class="feedback-text"></span>
@@ -337,7 +337,7 @@
           <!-- Sobre -->
           <div id="stabAbout" class="stab-pane">
             <h4>GoDesk Remote Desktop <span id="aboutVerBadge" class="pill ok">v0.2.0</span></h4>
-            <p class="modal-sub">Reescrita em Go puro baseada na engenharia reversa do protocolo RustDesk (BytesCodec + Protobuf v3 + Ed25519 + NaCl Box/SecretBox).</p>
+            <p class="modal-sub">Aplicativo de acesso remoto escrito em Go puro com criptografia ponta a ponta (Ed25519 + NaCl Box/SecretBox + Protobuf v3).</p>
             <div class="btn-row">
               <button id="checkUpdateBtn" class="btn">Verificar Atualizações</button>
               <button id="applyUpdateBtn" class="btn primary hidden">Atualizar e Reiniciar</button>

@@ -13,7 +13,7 @@ import (
 	"godesk/internal/protocol"
 )
 
-const ChunkSize = 128 * 1024 // 128 KiB, matching RustDesk BUF_SIZE in libs/base/src/fs.rs
+const ChunkSize = 128 * 1024 // 128 KiB file transfer chunk size
 
 type uploadJob struct {
 	id         int32
@@ -22,7 +22,7 @@ type uploadJob struct {
 	file       *os.File
 }
 
-// Manager handles RustDesk-compatible FileAction and FileResponse messages for a session.
+// Manager handles FileAction and FileResponse messages for a session.
 type Manager struct {
 	mu      sync.Mutex
 	uploads map[int32]*uploadJob
@@ -221,7 +221,7 @@ func (m *Manager) streamFileToPeer(req *protocol.FileTransferSendRequest, sendFn
 	}
 	defer f.Close()
 
-	// Send single-file metadata Dir entry matching RustDesk protocol.
+	// Send single-file metadata Dir entry.
 	_ = sendFn(&protocol.Message{
 		FileResponse: &protocol.FileResponse{
 			Dir: &protocol.FileDirectory{

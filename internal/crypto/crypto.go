@@ -33,7 +33,7 @@ var (
 	ErrDecryptFailed    = errors.New("crypto: nacl decryption failed")
 )
 
-// Identity holds a persistent Ed25519 keypair matching RustDesk's sodiumoxide::crypto::sign keypair.
+// Identity holds a persistent Ed25519 keypair.
 type Identity struct {
 	PublicKey  ed25519.PublicKey
 	PrivateKey ed25519.PrivateKey
@@ -188,7 +188,7 @@ type KxTranscript struct {
 	Picked      uint32
 }
 
-// StreamCipher implements RustDesk's stateful NaCl SecretBox (XSalsa20-Poly1305) stream encryption.
+// StreamCipher implements stateful NaCl SecretBox (XSalsa20-Poly1305) stream encryption.
 type StreamCipher struct {
 	sendMu  sync.Mutex
 	recvMu  sync.Mutex
@@ -199,7 +199,7 @@ type StreamCipher struct {
 }
 
 // NewStreamCipher creates a StreamCipher.
-// For kx_version == 0, both directions share the raw symmetric key (classic RustDesk scheme).
+// For kx_version == 0, both directions share the raw symmetric key.
 // For kx_version >= 1, separate send/recv keys are derived from the handshake transcript.
 func NewStreamCipher(key [KeySize]byte, isInitiator bool, transcript *KxTranscript) *StreamCipher {
 	if transcript == nil || transcript.Picked == KxVersion0 {
@@ -218,7 +218,7 @@ func NewStreamCipher(key [KeySize]byte, isInitiator bool, transcript *KxTranscri
 
 func deriveDirectionalKey(master [KeySize]byte, dir string, t *KxTranscript) [KeySize]byte {
 	h := sha256.New()
-	h.Write([]byte("rustdesk-kx-v1:"))
+	h.Write([]byte("godesk-kx-v1:"))
 	h.Write([]byte(dir))
 	h.Write(master[:])
 	h.Write(t.InitiatorPK)
@@ -260,7 +260,7 @@ func (c *StreamCipher) Decrypt(ciphertext []byte) ([]byte, error) {
 	return plain, nil
 }
 
-// HashPassword implements RustDesk's two-stage salted SHA-256 password hash:
+// HashPassword implements two-stage salted SHA-256 password hashing:
 //   h1 = SHA256(password || salt)
 //   h2 = SHA256(h1 || challenge)
 func HashPassword(password, salt, challenge string) []byte {
@@ -300,7 +300,7 @@ func RandomAlphaNum(length int) string {
 	return string(out)
 }
 
-// GeneratePeerID generates a 9-digit RustDesk-style numeric peer ID.
+// GeneratePeerID generates a 9-digit numeric peer ID.
 func GeneratePeerID() string {
 	const digits = "0123456789"
 	out := make([]byte, 9)

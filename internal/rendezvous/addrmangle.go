@@ -6,7 +6,7 @@ import (
 	"time"
 )
 
-// Default RustDesk / GoDesk network ports.
+// Default GoDesk network ports.
 const (
 	PortNatTest    = 21115
 	PortRendezvous = 21116

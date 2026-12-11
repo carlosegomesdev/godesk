@@ -54,7 +54,7 @@ type Client struct {
 	done      chan struct{}
 }
 
-// Connect establishes a GoDesk/RustDesk session and authenticates with the remote host.
+// Connect establishes a GoDesk session and authenticates with the remote host.
 func Connect(ctx context.Context, opts ConnectOptions, cb Callbacks) (*Client, error) {
 	var (
 		fc         *transport.FramedConn

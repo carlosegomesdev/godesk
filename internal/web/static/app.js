@@ -1,11 +1,11 @@
 (() => {
   const $ = (id) => document.getElementById(id);
 
-  // RustDesk MouseEvent mask constants
+  // MouseEvent mask constants
   const MOUSE_MOVE = 0, MOUSE_DOWN = 1, MOUSE_UP = 2, MOUSE_WHEEL = 3;
   const BTN_LEFT = 0x01, BTN_RIGHT = 0x02, BTN_MIDDLE = 0x04;
 
-  // Browser KeyboardEvent.key -> RustDesk ControlKey enum
+  // Browser KeyboardEvent.key -> ControlKey enum
   const CONTROL_KEY_MAP = {
     Alt: 1, Backspace: 2, CapsLock: 3, Control: 4, Delete: 5,
     ArrowDown: 6, End: 7, Escape: 8,
@@ -59,7 +59,7 @@
     toastTimer = setTimeout(() => t.classList.add("hidden"), 2800);
   }
 
-  // --- Format RustDesk-style 9-digit ID ("182 028 078") ---
+  // --- Format 9-digit ID ("182 028 078") ---
   function formatID(id) {
     if (!id) return "--- --- ---";
     const clean = String(id).replace(/\s+/g, "");
@@ -364,7 +364,7 @@
   };
   $("hostChatInput").onkeydown = (e) => { if (e.key === "Enter") $("hostChatSend").click(); };
 
-  // --- Connect Flow & RustDesk Password Modal ---
+  // --- Connect Flow & Password Modal ---
   let pendingTarget = "";
   let pendingDrawer = null;
 

@@ -1,6 +1,6 @@
 package protocol
 
-// Exact RustDesk constants from src/common.rs (`pub mod input`).
+// Input event type and button bitmask constants.
 const (
 	MouseTypeMove         int32 = 0
 	MouseTypeDown         int32 = 1
@@ -109,7 +109,7 @@ const (
 	ClipboardFormatPng  ClipboardFormat = 22
 )
 
-// Message is the top-level RustDesk session envelope (hbb.Message).
+// Message is the top-level GoDesk session envelope.
 type Message struct {
 	SignedId           *SignedId
 	PublicKey          *PublicKey

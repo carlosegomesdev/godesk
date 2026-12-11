@@ -28,7 +28,7 @@ const (
 	IdleTimeout      = 45 * time.Second
 )
 
-// PasswordMode controls which passwords are accepted (matching RustDesk).
+// PasswordMode controls which passwords are accepted.
 const (
 	PasswordModeBoth      = "both"      // accepts both temporary and fixed password
 	PasswordModePermanent = "permanent" // accepts only fixed password
@@ -75,7 +75,7 @@ type Config struct {
 	PasswordMode     string // "both", "permanent", or "temporary"
 	Permissions      *Permissions
 	DirectAddr       string // e.g. ":21118"
-	SecureDirect     bool   // true = NaCl handshake on direct connections; false = vanilla RustDesk direct-IP compatible
+	SecureDirect     bool   // true = require NaCl handshake on direct connections
 	Identity         *crypto.Identity
 	Rendezvous       *rendezvous.Config
 	FPS              int
@@ -570,7 +570,7 @@ func (s *Server) runIdentityHandshake(fc *transport.FramedConn) error {
 	}
 	pk := reply.PublicKey
 	if len(pk.AsymmetricValue) == 0 {
-		// Peer requested plaintext fallback (matching RustDesk behavior).
+		// Peer requested plaintext fallback.
 		return nil
 	}
 	if len(pk.AsymmetricValue) != crypto.KeySize {

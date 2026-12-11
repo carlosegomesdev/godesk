@@ -11,7 +11,7 @@ import (
 	"godesk/internal/protocol"
 )
 
-// FramedConn wraps a net.Conn with RustDesk BytesCodec framing and optional NaCl stream encryption.
+// FramedConn wraps a net.Conn with BytesCodec framing and optional NaCl stream encryption.
 type FramedConn struct {
 	conn      net.Conn
 	reader    *bufio.Reader

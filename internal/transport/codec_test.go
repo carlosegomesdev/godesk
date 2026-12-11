@@ -19,7 +19,7 @@ func TestBytesCodecHeaderSizes(t *testing.T) {
 			t.Fatalf("EncodeFrame(%d) failed: %v", sz, err)
 		}
 
-		// Verify header tag matches RustDesk BytesCodec spec.
+		// Verify header tag matches BytesCodec spec.
 		tag := encoded[0] & 0x03
 		wantTag := byte(0)
 		switch {

@@ -231,7 +231,7 @@ func ConsumeDouble(b []byte) (float64, int, error) {
 	return math.Float64frombits(u), n, nil
 }
 
-// SkipField skips an unknown field cleanly for forward/backward compatibility with RustDesk.
+// SkipField skips an unknown field cleanly for forward/backward protocol compatibility.
 func SkipField(b []byte, wireType uint64) (int, error) {
 	switch wireType {
 	case WireVarint:

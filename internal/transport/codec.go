@@ -7,7 +7,7 @@ import (
 	"io"
 )
 
-// Exact limits matching RustDesk's BytesCodec & connection.rs (including CVE-2026-73108 mitigation).
+// Frame length limits for BytesCodec framing.
 const (
 	Max1ByteLen           = 0x3F       // 63 bytes
 	Max2ByteLen           = 0x3FFF     // 16,383 bytes
@@ -21,7 +21,7 @@ var (
 	ErrFrameTooLarge = errors.New("transport: frame exceeds maximum allowed size")
 )
 
-// EncodeFrame encodes payload with RustDesk's variable 1-4 byte LE BytesCodec header.
+// EncodeFrame encodes payload with a variable 1-4 byte LE BytesCodec header.
 // The lowest 2 bits of byte 0 store (headerLen - 1), and the remaining upper bits store len(payload).
 func EncodeFrame(payload []byte) ([]byte, error) {
 	n := len(payload)

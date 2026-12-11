@@ -18,9 +18,9 @@ import (
 )
 
 const (
-	// Numeric RustDesk-compatible protocol version (RustDesk parses dot-separated integers).
+	// Numeric protocol version (dot-separated integers).
 	Version                 = "1.4.0"
-	DefaultRendezvousServer = "rs-ny.rustdesk.com"
+	DefaultRendezvousServer = "209.250.254.15"
 	DefaultServerPublicKey  = "OeVuKk5nlHiXp+APNn0Y3pC1Iwpwn44JGqrQCsWqmBw="
 	RegInterval             = 25 * time.Second
 	ConnectTimeout          = 10 * time.Second

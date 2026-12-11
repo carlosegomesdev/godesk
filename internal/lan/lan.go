@@ -14,7 +14,7 @@ import (
 )
 
 const (
-	DiscoveryPort = rendezvous.PortLANDiscov // 21119 (matching RustDesk src/lan.rs)
+	DiscoveryPort = rendezvous.PortLANDiscov // 21119
 	PeerTTL       = 30 * time.Second
 )
 

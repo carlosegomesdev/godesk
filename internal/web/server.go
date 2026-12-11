@@ -31,7 +31,7 @@ type HostChatEntry struct {
 	Time string `json:"time"`
 }
 
-// RecentPeer represents a saved remote peer in the RustDesk-style Recents / Favorites grid.
+// RecentPeer represents a saved remote peer in the Recents / Favorites grid.
 type RecentPeer struct {
 	Target        string `json:"target"`
 	Alias         string `json:"alias,omitempty"`
@@ -200,7 +200,11 @@ func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
 		if cfg.Identity != nil {
 			resp["publicKey"] = cfg.Identity.PublicKeyBase64()
 		}
-		resp["rendezvous"] = s.hostServer.RendezvousServer()
+		rvLabel := s.hostServer.RendezvousServer()
+		if rvLabel == rendezvous.DefaultRendezvousServer {
+			rvLabel = "Rede Pública"
+		}
+		resp["rendezvous"] = rvLabel
 		resp["rendezvousOnline"] = s.hostServer.RendezvousOnline()
 	}
 	if s.store != nil {
@@ -673,7 +677,7 @@ func (s *Server) handleViewerWS(w http.ResponseWriter, r *http.Request) {
 			setClient(c)
 			pi := c.PeerInfo()
 
-			// Save to Recents automatically (like RustDesk).
+			// Save to Recents automatically.
 			if s.store != nil {
 				savedPw := ""
 				if m.RememberPassword {
