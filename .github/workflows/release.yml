@@ -40,14 +40,17 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          $ErrorActionPreference = "Continue"
           $tag = "${{ steps.ver.outputs.tag }}"
-          gh release view $tag 2>$null
+          gh release view $tag 2>$null | Out-Null
           if ($LASTEXITCODE -eq 0) {
             "already_exists=true" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
             Write-Host "Release $tag already exists; skipping publish."
           } else {
             "already_exists=false" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+            Write-Host "Release $tag does not exist yet; proceeding with build."
           }
+          exit 0
 
       - name: Run unit and integration tests
         if: steps.exists.outputs.already_exists != 'true'
