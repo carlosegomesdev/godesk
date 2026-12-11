@@ -1,10 +1,10 @@
 syntax = "proto3";
-package hbb;
+package godesk;
 
 option go_package = "godesk/internal/protocol;protocol";
 
 // Reference schema for GoDesk rendezvous & relay signaling messages.
-// GoDesk implements exact wire-compatible encoding/decoding in internal/protocol/rendezvous.go
+// GoDesk implements native zero-dependency Protobuf v3 encoding/decoding in internal/protocol/rendezvous.go
 // without requiring protoc at build time.
 
 enum ConnType {

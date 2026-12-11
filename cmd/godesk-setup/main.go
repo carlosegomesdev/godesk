@@ -15,8 +15,8 @@ import (
 	"unsafe"
 )
 
-// Injected via -ldflags "-X main.AppVersion=v0.2.0"
-var AppVersion = "v0.2.0"
+// Injected via -ldflags "-X main.AppVersion=v0.3.1"
+var AppVersion = "v0.3.1"
 
 var (
 	user32         = syscall.NewLazyDLL("user32.dll")
@@ -81,7 +81,7 @@ func registerUninstall(dir, exePath, uninstPath string) {
 	key := `HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\GoDesk`
 	_ = runHidden("reg", "add", key, "/v", "DisplayName", "/t", "REG_SZ", "/d", "GoDesk Remote Desktop", "/f")
 	_ = runHidden("reg", "add", key, "/v", "DisplayVersion", "/t", "REG_SZ", "/d", AppVersion, "/f")
-	_ = runHidden("reg", "add", key, "/v", "Publisher", "/t", "REG_SZ", "/d", "GoDesk", "/f")
+	_ = runHidden("reg", "add", key, "/v", "Publisher", "/t", "REG_SZ", "/d", "Carlos Batista", "/f")
 	_ = runHidden("reg", "add", key, "/v", "InstallLocation", "/t", "REG_SZ", "/d", dir, "/f")
 	_ = runHidden("reg", "add", key, "/v", "DisplayIcon", "/t", "REG_SZ", "/d", exePath, "/f")
 	_ = runHidden("reg", "add", key, "/v", "UninstallString", "/t", "REG_SZ", "/d", fmt.Sprintf(`"%s" --uninstall`, uninstPath), "/f")

@@ -15,7 +15,7 @@ const (
 	PortLANDiscov  = 21119
 )
 
-// EncodeAddr obfuscates a UDP/TCP SocketAddr in the compact format used by hbb_common::AddrMangle.
+// EncodeAddr encodes a UDP/TCP socket address into a compact obfuscated byte representation.
 // IPv4: 16 bytes (LE): bytes[0..6] hold (ip4 + tm32) and (port + tm16), bytes[6..16] hold timestamp bytes.
 // IPv6: 18 bytes: 16-byte IPv6 + 2-byte LE port.
 func EncodeAddr(ip net.IP, port int) []byte {

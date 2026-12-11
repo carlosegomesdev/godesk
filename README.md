@@ -4,70 +4,112 @@
 
 <h1 align="center">GoDesk</h1>
 
-**GoDesk** é um aplicativo de acesso remoto rápido, seguro e portátil escrito em **Go** puro, com criptografia ponta a ponta, conexão direta por ID e senha, transferência de arquivos, chat em tempo real e atualização automática.
+<p align="center">
+  <strong>Acesso remoto multiplataforma de alta performance escrito em Go puro.</strong><br />
+  Desenvolvido por <strong>Carlos Batista</strong>
+</p>
 
-## Recursos Implementados
+---
 
-- **Protocolo Binário Criptografado de Alta Performance**:
-  - Framing binário variável de 1–4 bytes LE (`BytesCodec`) com proteção contra pacotes inválidos/oversized.
-  - Serialização Protobuf v3 nativa em Go puro para sinalização e sessão (sem necessidade de `protoc`).
-  - Criptografia ponta a ponta: assinatura **Ed25519**, troca de chave efêmera **Curve25519 / NaCl Box**, cifragem de fluxo **XSalsa20-Poly1305** (`NaCl SecretBox`) com nonces monotônicos.
-  - Autenticação challenge-response **SHA-256 duplo com salt** (suporte a senha temporária e senha fixa permanente).
-  - Conexão automática por **ID e Senha** (rede pública integrada, descoberta automática na LAN via UDP `21119` e conexão direta TCP `21118`).
-- **Host Windows Zero-CGO**:
-  - Captura de tela multi-monitor via Win32 GDI (`user32.dll` / `gdi32.dll`) com DPI Awareness Per-Monitor V2 e detecção de frames estáticos.
-  - Controle remoto completo de mouse e teclado via Win32 `SendInput`.
-  - Sincronização bidirecional de área de transferência (Clipboard) nativa no Windows.
-  - Abstrações multiplataforma prontas para Linux/macOS.
-- **Viewer com Decodificação GPU**:
-  - Suporte a **JPEG** e decodificação acelerada por hardware via **WebCodecs (`VP8`, `VP9`, `H.264`, `AV1`)**.
-  - Chat bidirecional em tempo real e gerenciador de arquivos completo (navegação, upload, download em blocos de 128 KiB, criar pasta e excluir).
-  - Interface Desktop moderna com temas **Escuro e Claro**, sessões recentes, favoritos e barra flutuante recolhível.
+## Visão Geral
 
-## Setup (Instalador Windows) & Deploy Automático
+**GoDesk** é uma solução de acesso remoto leve, portátil e segura desenvolvida integralmente em **Go** (zero dependências CGO), projetada para operar com baixa latência em **Windows (64-bit e 32-bit)**, **macOS (Intel e Apple Silicon)** e **Linux (x64 e ARM64)**.
 
-### 1. Compilar para Todas as Plataformas Localmente
+A arquitetura combina protocolo binário próprio sobre Protobuf v3, criptografia ponta a ponta baseada em **Ed25519 + Curve25519/NaCl**, conexão simplificada por **ID e Senha** sem configuração prévia de servidor, transferência de arquivos, sincronização de área de transferência e atualização automática validada por SHA-256.
+
+---
+
+## Principais Recursos
+
+- **Conexão Zero-Config (ID & Senha)**
+  - Identificação automática por Peer ID de 9 dígitos, descoberta em rede local via UDP (`21119`), conexão direta TCP (`21118`) e roteamento via servidor de sinalização/relay.
+  - Suporte a **senha temporária**, **senha fixa permanente** (acesso não supervisionado) e modos combinados.
+- **Segurança Ponta a Ponta**
+  - Identidade criptográfica **Ed25519**, troca efêmera de chaves **Curve25519 (`NaCl Box`)** e cifragem autenticada **XSalsa20-Poly1305 (`NaCl SecretBox`)** com nonces monotônicos.
+  - Autenticação challenge-response **SHA-256 duplo com salt** e comparação em tempo constante.
+  - Permissões granulares no host (teclado/mouse, área de transferência, transferência de arquivos e modo direto seguro).
+- **Multiplataforma Nativo (Zero-CGO)**
+  - **Windows (`x64` e `x86`)**: captura multi-monitor Win32 GDI com Per-Monitor DPI Awareness V2 e reuso de buffer RGBA, injeção via `SendInput` (ABI nativa 64-bit e 32-bit) e clipboard Win32.
+  - **macOS (`amd64` e `arm64`)**: captura nativa via `screencapture`, clipboard via `pbpaste`/`pbcopy` e controle de entrada via `cliclick`/`osascript`.
+  - **Linux (`amd64` e `arm64`)**: captura Wayland/X11 (`grim`, `scrot`, `import`, `ffmpeg` + `xrandr`), clipboard (`wl-copy`/`xclip`/`xsel`) e controle via `xdotool`.
+- **Viewer Acelerado & Experiência Desktop**
+  - Decodificação acelerada por hardware via **WebCodecs (`VP8`, `VP9`, `H.264`, `AV1`)** e fallback **JPEG** de baixa latência.
+  - Interface desktop nativa embutida (`//go:embed`) com temas **Escuro e Claro**, sessões recentes, favoritos, chat bidirecional, gerenciador de arquivos (blocos de 128 KiB) e barra flutuante recolhível.
+- **Instalador Windows & Atualização Automática**
+  - Instalador nativo (`GoDesk-Setup-x64.exe` / `GoDesk-Setup-x86.exe`) com atalhos e registro em Programas e Recursos.
+  - Auto-updater integrado com verificação **SHA-256** e substituição atômica do binário.
+
+---
+
+## Downloads & Releases
+
+Os binários pré-compilados para todas as plataformas estão disponíveis em [GitHub Releases](https://github.com/carlosegomesdev/godesk/releases/latest):
+
+| Plataforma | Arquitetura | Arquivo |
+|---|---|---|
+| **Windows** (Instalador) | 64-bit (`x64`) / 32-bit (`x86`) | `GoDesk-Setup-x64.exe` / `GoDesk-Setup-x86.exe` |
+| **Windows** (Portátil) | 64-bit (`x64`) / 32-bit (`x86`) | `GoDesk-windows-x64.exe` / `GoDesk-windows-x86.exe` |
+| **macOS** | Intel (`amd64`) / Apple Silicon (`arm64`) | `godesk-macos-amd64` / `godesk-macos-arm64` |
+| **Linux** | `x64` (`amd64`) / `ARM64` | `godesk-linux-amd64` / `godesk-linux-arm64` |
+
+Todos os artefatos acompanham `SHA256SUMS.txt` para verificação de integridade.
+
+---
+
+## Compilação Local
+
+> **Requisito:** Go 1.22+ (`https://go.dev/dl/`)
+
 ```powershell
+# Executar suite de testes
+go test -v ./...
+
+# Compilar todos os alvos (Windows x64/x86 + Setup, macOS e Linux) em dist/
 .\scripts\build-release.ps1
 ```
-Isso gera em `dist/`:
-- `dist\GoDesk-Setup-x64.exe` — Instalador Windows 64-bit (com atalhos e registro em Adicionar/Remover Programas)
-- `dist\GoDesk-Setup-x86.exe` — Instalador Windows 32-bit (x86)
-- `dist\GoDesk-windows-x64.exe` / `dist\GoDesk-windows-x86.exe` — Executáveis portáteis Windows (64-bit e 32-bit)
-- `dist\godesk-macos-amd64` / `dist\godesk-macos-arm64` — Binários macOS (Intel e Apple Silicon)
-- `dist\godesk-linux-amd64` / `dist\godesk-linux-arm64` — Binários Linux (x64 e ARM64)
-- `dist\SHA256SUMS.txt` — Hashes SHA-256 para validação do auto-updater
 
-### 2. Publicar Nova Versão (Deploy Automático)
-Sempre que o arquivo `VERSION` for alterado na branch `main`, o workflow `.github/workflows/release.yml` executa os testes, compila `GoDesk.exe` + `GoDesk-Setup.exe` e publica automaticamente a **GitHub Release**.
+### Compilação rápida (Windows / macOS / Linux)
 
-Atalho em 1 comando:
-```powershell
-.\scripts\release.ps1 0.2.4
-```
+```bash
+# Linux / macOS
+go build -trimpath -ldflags="-s -w" -o godesk ./cmd/godesk
 
-### 3. Atualização Automática no App
-O **GoDesk** verifica automaticamente novas releases no GitHub ao abrir (e a cada 30 min, ou em **Configurações → Sobre → Verificar Atualizações**). Quando houver versão nova, exibe o botão **✨ Atualizar** no topo — ao clicar, baixa o novo `GoDesk.exe`, valida o SHA-256, substitui o binário e reinicia automaticamente.
-
-## Como Compilar e Executar
-
-> **Pré-requisito:** Go 1.22+ instalado (`https://go.dev/dl/` ou `winget install GoLang.Go`).
-
-```powershell
-go mod tidy
-go test ./...
+# Windows (GUI sem console)
 go build -trimpath -ldflags="-s -w -H=windowsgui" -o GoDesk.exe ./cmd/godesk
 ```
 
-### Exemplos de Flags
+### Flags de Linha de Comando
 
 ```powershell
-# Definir uma senha fixa direto pela linha de comando e exigir somente a senha fixa
-.\GoDesk.exe --fixed-password "MinhaSenhaFixa123" --password-mode permanent
+# Configurar senha fixa permanente via CLI
+.\GoDesk.exe --fixed-password "MinhaSenhaForte" --password-mode permanent
 
-# Apenas Host headless (sem abrir janela)
-.\GoDesk.exe --mode host --no-window --fixed-password "MinhaSenha"
+# Executar apenas como Host headless (sem abrir interface)
+.\GoDesk.exe --mode host --no-window --fixed-password "MinhaSenhaForte"
 
-# Host usando um servidor de sinalização/relay próprio (opcional)
-.\GoDesk.exe --rendezvous rs.meudominio.com:21116 --relay rs.meudominio.com:21117 --key "<CHAVE_PUB_BASE64>"
+# Utilizar servidor próprio de sinalização e relay (opcional)
+.\GoDesk.exe --rendezvous id.seudominio.com:21116 --relay relay.seudominio.com:21117 --key "<CHAVE_PUB_BASE64>"
 ```
+
+---
+
+## Release & CI/CD
+
+O pipeline [`.github/workflows/release.yml`](.github/workflows/release.yml) monitora alterações no arquivo [`VERSION`](VERSION) na branch `main`, executa os testes automatizados (incluindo validação de ABI `x64` e `x86`), compila todos os artefatos multiplataforma e publica automaticamente a nova **GitHub Release**.
+
+```powershell
+# Bump de versão, commit e publicação automática
+.\scripts\release.ps1 0.3.1
+```
+
+---
+
+## Arquitetura
+
+Para detalhes sobre o protocolo binário, camadas de transporte, criptografia e layout de pacotes, consulte [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
+
+---
+
+## Autor
+
+**Desenvolvido por Carlos Batista**

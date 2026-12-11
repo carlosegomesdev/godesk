@@ -23,7 +23,7 @@ import (
 type ConnectOptions struct {
 	Target           string // IP[:port] for direct, or 9-digit Peer ID for rendezvous
 	Password         string
-	RendezvousServer string // if non-empty and UseRendezvous is true, dials via hbbs/hbbr
+	RendezvousServer string // if non-empty and UseRendezvous is true, dials via signaling/relay server
 	RelayServer      string
 	ServerPublicKey  string
 	LicenceKey       string

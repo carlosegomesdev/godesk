@@ -401,9 +401,14 @@ func (s *Server) handleUpdateApply(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode(map[string]any{"error": err.Error()})
 		return
 	}
-	if !info.UpdateAvailable || info.DownloadURL == "" {
+	if !info.UpdateAvailable {
 		w.WriteHeader(http.StatusBadRequest)
 		_ = json.NewEncoder(w).Encode(map[string]any{"error": "Você já está na versão mais recente (" + updater.Version + ")."})
+		return
+	}
+	if info.DownloadURL == "" {
+		w.WriteHeader(http.StatusBadRequest)
+		_ = json.NewEncoder(w).Encode(map[string]any{"error": "Nenhum binário compatível com este sistema foi encontrado na release " + info.LatestVersion + "."})
 		return
 	}
 	if err := updater.Apply(ctx, info); err != nil {
@@ -415,9 +420,12 @@ func (s *Server) handleUpdateApply(w http.ResponseWriter, r *http.Request) {
 		"status":  "updating",
 		"version": info.LatestVersion,
 	})
+	if f, ok := w.(http.Flusher); ok {
+		f.Flush()
+	}
 	if s.onShutdown != nil {
 		go func() {
-			time.Sleep(250 * time.Millisecond)
+			time.Sleep(350 * time.Millisecond)
 			s.onShutdown()
 		}()
 	}

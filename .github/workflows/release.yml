@@ -81,9 +81,11 @@ jobs:
           $env:GOOS = "windows"; $env:GOARCH = "amd64"
           go build -trimpath -ldflags="$winAppFlags" -o dist/GoDesk-windows-x64.exe ./cmd/godesk
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Copy-Item dist/GoDesk-windows-x64.exe dist/GoDesk.exe -Force
           Copy-Item dist/GoDesk-windows-x64.exe cmd/godesk-setup/payload/GoDesk.exe -Force
           go build -tags setuppayload -trimpath -ldflags="$setupFlags" -o dist/GoDesk-Setup-x64.exe ./cmd/godesk-setup
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Copy-Item dist/GoDesk-Setup-x64.exe dist/GoDesk-Setup.exe -Force
 
           # 2. Windows 32-bit (386)
           $env:GOOS = "windows"; $env:GOARCH = "386"
@@ -111,8 +113,10 @@ jobs:
 
           # Generate SHA256SUMS.txt for all release binaries
           $artifacts = @(
+            "GoDesk-Setup.exe",
             "GoDesk-Setup-x64.exe",
             "GoDesk-Setup-x86.exe",
+            "GoDesk.exe",
             "GoDesk-windows-x64.exe",
             "GoDesk-windows-x86.exe",
             "godesk-macos-amd64",
@@ -136,8 +140,10 @@ jobs:
         run: |
           $tag = "${{ steps.ver.outputs.tag }}"
           gh release create $tag `
+            dist/GoDesk-Setup.exe `
             dist/GoDesk-Setup-x64.exe `
             dist/GoDesk-Setup-x86.exe `
+            dist/GoDesk.exe `
             dist/GoDesk-windows-x64.exe `
             dist/GoDesk-windows-x86.exe `
             dist/godesk-macos-amd64 `

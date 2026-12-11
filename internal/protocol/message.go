@@ -17,7 +17,7 @@ const (
 	MouseButtonForward int32 = 0x10
 )
 
-// KeyboardMode matches hbb.KeyboardMode in message.proto.
+// KeyboardMode defines the keyboard input translation mode.
 type KeyboardMode int32
 
 const (
@@ -27,7 +27,7 @@ const (
 	KeyboardModeAuto      KeyboardMode = 3
 )
 
-// ControlKey matches hbb.ControlKey in message.proto.
+// ControlKey identifies special and modifier keys in remote input events.
 type ControlKey int32
 
 const (
@@ -89,7 +89,7 @@ const (
 	ControlKeyLockScreen ControlKey = 101
 )
 
-// FileType matches hbb.FileType in message.proto.
+// FileType identifies filesystem entry types during file transfer.
 type FileType int32
 
 const (
@@ -160,8 +160,7 @@ type RGB struct {
 	Compress bool // field 1
 }
 
-// VideoFrame matches hbb.VideoFrame (field 6=vp9s, 7=rgb, 10=h264s, 11=h265s, 12=vp8s, 13=av1s, 14=display).
-// Field 15 (JPEGs) is a backwards-compatible GoDesk extension for pure-Go low-latency JPEG streaming.
+// VideoFrame carries an encoded video frame (VP8, VP9, H.264, H.265, AV1, RGB, or JPEG).
 type VideoFrame struct {
 	VP9s    *EncodedVideoFrames // field 6
 	RGB     *RGB                // field 7

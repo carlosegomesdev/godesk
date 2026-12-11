@@ -1,4 +1,4 @@
-param(
+﻿param(
     [Parameter(Mandatory = $true)]
     [string]$NewVersion
 )
@@ -25,4 +25,4 @@ Write-Host "==> VERSION atualizado para $clean" -ForegroundColor Cyan
 & $gitBin commit -m "release: v$clean"
 & $gitBin push origin main
 
-Write-Host "==> Push enviado! O GitHub Actions vai gerar a Release v$clean com GoDesk-Setup.exe e GoDesk.exe automaticamente." -ForegroundColor Green
+Write-Host "==> Push enviado! O GitHub Actions vai gerar a Release v$clean para Windows (x64/x86), macOS e Linux automaticamente." -ForegroundColor Green

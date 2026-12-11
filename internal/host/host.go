@@ -99,7 +99,7 @@ type session struct {
 	fsMgr       *fs.Manager
 }
 
-// Server accepts remote desktop sessions over direct TCP (21118) and optional hbbs/hbbr relay.
+// Server accepts remote desktop sessions over direct TCP (21118) and signaling/relay routing.
 type Server struct {
 	cfg      Config
 	perms    Permissions

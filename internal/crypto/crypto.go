@@ -163,7 +163,7 @@ func CreateSymmetricKeyMsg(theirPub [KeySize]byte) (asymmetricPub []byte, sealed
 	return pubCopy, sealed, symKey, nil
 }
 
-// DecodeSymmetricKeyMsg matches hbb_common::tcp::Encrypt::decode on the host side.
+// DecodeSymmetricKeyMsg opens the NaCl Box sealed symmetric session key on the host side.
 func DecodeSymmetricKeyMsg(sealedKey, theirPub []byte, ourPriv [KeySize]byte) ([KeySize]byte, error) {
 	var symKey [KeySize]byte
 	if len(theirPub) != KeySize {

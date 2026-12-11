@@ -38,21 +38,21 @@ func EnsurePort(host string, defaultPort int) string {
 	return net.JoinHostPort(host, fmt.Sprintf("%d", defaultPort))
 }
 
-// Config configures a GoDesk peer's connection to an hbbs/hbbr server pair.
+// Config configures a GoDesk peer's connection to a signaling/relay server pair.
 type Config struct {
 	ID               string
 	UUID             []byte
 	Identity         *crypto.Identity
 	RendezvousServer string // host[:21116]
 	RelayServer      string // host[:21117], optional override
-	ServerPublicKey  string // base64 Ed25519 public key of hbbs (optional)
-	LicenceKey       string // optional key/token sent to hbbs/hbbr
+	ServerPublicKey  string // base64 Ed25519 public key of signaling server (optional)
+	LicenceKey       string // optional access token for signaling/relay server
 }
 
-// IncomingRelayHandler is invoked when a relayed peer connection is paired via hbbr.
+// IncomingRelayHandler is invoked when a relayed peer connection is paired via the relay server.
 type IncomingRelayHandler func(conn *transport.FramedConn, secure bool)
 
-// Mediator registers the local host with hbbs (UDP 21116) and accepts incoming relay/punch requests.
+// Mediator registers the local host with the signaling server (UDP 21116) and accepts incoming relay/punch requests.
 type Mediator struct {
 	cfg     Config
 	onConn  IncomingRelayHandler
@@ -81,7 +81,7 @@ func (m *Mediator) Server() string {
 	return m.cfg.RendezvousServer
 }
 
-// Run blocks until ctx is cancelled, maintaining registration with hbbs over UDP.
+// Run blocks until ctx is cancelled, maintaining registration with the signaling server over UDP.
 func (m *Mediator) Run(ctx context.Context) error {
 	addrStr := EnsurePort(m.cfg.RendezvousServer, PortRendezvous)
 	if addrStr == "" {
@@ -187,7 +187,7 @@ func (m *Mediator) handleMessage(ctx context.Context, udpConn *net.UDPConn, msg 
 			m.keyConf = true
 			m.online = true
 			m.mu.Unlock()
-			log.Printf("[rendezvous] public key confirmed by hbbs (id=%s)", m.cfg.ID)
+			log.Printf("[rendezvous] public key confirmed by signaling server (id=%s)", m.cfg.ID)
 		} else {
 			log.Printf("[rendezvous] register_pk result=%d", msg.RegisterPkResponse.Result)
 		}
@@ -226,12 +226,12 @@ func (m *Mediator) pickRelay(fromServer string) string {
 }
 
 func (m *Mediator) createRelaySession(ctx context.Context, peerSockAddr []byte, relayHost, uuid string, secure, initiate bool) {
-	// Step 1: Notify hbbs with RelayResponse over TCP:21116.
-	hbbsAddr := EnsurePort(m.cfg.RendezvousServer, PortRendezvous)
+	// Step 1: Notify signaling server with RelayResponse over TCP:21116.
+	rvAddr := EnsurePort(m.cfg.RendezvousServer, PortRendezvous)
 	d := net.Dialer{Timeout: ConnectTimeout}
-	ctrlConn, err := d.DialContext(ctx, "tcp", hbbsAddr)
+	ctrlConn, err := d.DialContext(ctx, "tcp", rvAddr)
 	if err != nil {
-		log.Printf("[rendezvous] dial hbbs for relay response failed: %v", err)
+		log.Printf("[rendezvous] dial signaling server for relay response failed: %v", err)
 		return
 	}
 	fc := transport.NewFramedConn(ctrlConn)
@@ -247,10 +247,10 @@ func (m *Mediator) createRelaySession(ctx context.Context, peerSockAddr []byte, 
 	_ = fc.SendRendezvous(&protocol.RendezvousMessage{RelayResponse: resp})
 	_ = fc.Close()
 
-	// Step 2: Connect to hbbr (TCP:21117) and send RequestRelay with matching UUID.
+	// Step 2: Connect to relay server (TCP:21117) and send RequestRelay with matching UUID.
 	relayConn, err := d.DialContext(ctx, "tcp", relayHost)
 	if err != nil {
-		log.Printf("[rendezvous] dial hbbr %s failed: %v", relayHost, err)
+		log.Printf("[rendezvous] dial relay %s failed: %v", relayHost, err)
 		return
 	}
 	framedRelay := transport.NewFramedConn(relayConn)
@@ -262,7 +262,7 @@ func (m *Mediator) createRelaySession(ctx context.Context, peerSockAddr []byte, 
 	})
 	if err != nil {
 		_ = framedRelay.Close()
-		log.Printf("[rendezvous] send RequestRelay to hbbr failed: %v", err)
+		log.Printf("[rendezvous] send RequestRelay to relay failed: %v", err)
 		return
 	}
 
@@ -294,7 +294,7 @@ func recvNonKeyExchange(fc *transport.FramedConn) (*protocol.RendezvousMessage, 
 	return nil, errors.New("rendezvous: unexpected key exchange loop")
 }
 
-// DialPeerViaRendezvous resolves a peer ID via hbbs and establishes a direct or relayed connection.
+// DialPeerViaRendezvous resolves a peer ID via the signaling server and establishes a direct or relayed connection.
 func DialPeerViaRendezvous(ctx context.Context, cfg Config, peerID string, forceRelay bool) (*RelayDialResult, error) {
 	if cfg.RendezvousServer == "" {
 		cfg.RendezvousServer = DefaultRendezvousServer
@@ -302,8 +302,8 @@ func DialPeerViaRendezvous(ctx context.Context, cfg Config, peerID string, force
 			cfg.ServerPublicKey = DefaultServerPublicKey
 		}
 	}
-	hbbsAddr := EnsurePort(cfg.RendezvousServer, PortRendezvous)
-	if hbbsAddr == "" {
+	rvAddr := EnsurePort(cfg.RendezvousServer, PortRendezvous)
+	if rvAddr == "" {
 		return nil, errors.New("rendezvous: server address required for ID connection")
 	}
 
@@ -315,9 +315,9 @@ func DialPeerViaRendezvous(ctx context.Context, cfg Config, peerID string, force
 	}
 
 	d := net.Dialer{Timeout: ConnectTimeout}
-	ctrlConn, err := d.DialContext(ctx, "tcp", hbbsAddr)
+	ctrlConn, err := d.DialContext(ctx, "tcp", rvAddr)
 	if err != nil {
-		return nil, fmt.Errorf("rendezvous: dial %s: %w", hbbsAddr, err)
+		return nil, fmt.Errorf("rendezvous: dial %s: %w", rvAddr, err)
 	}
 	fc := transport.NewFramedConn(ctrlConn)
 	defer fc.Close()
@@ -368,7 +368,7 @@ func DialPeerViaRendezvous(ctx context.Context, cfg Config, peerID string, force
 		relayUUID = rr.UUID
 		signedIDPK = rr.PK
 	default:
-		return nil, errors.New("rendezvous: unexpected reply message from hbbs")
+		return nil, errors.New("rendezvous: unexpected reply message from signaling server")
 	}
 
 	var peerPub ed25519.PublicKey
@@ -386,18 +386,18 @@ func DialPeerViaRendezvous(ctx context.Context, cfg Config, peerID string, force
 		if cfg.RelayServer != "" {
 			relayHost = cfg.RelayServer
 		} else {
-			h, _, _ := net.SplitHostPort(hbbsAddr)
+			h, _, _ := net.SplitHostPort(rvAddr)
 			relayHost = h
 		}
 	}
 	relayHost = EnsurePort(relayHost, PortRelay)
 
-	// If peer didn't already initiate a relay UUID, request one via hbbs.
+	// If peer didn't already initiate a relay UUID, request one via signaling server.
 	if relayUUID == "" {
 		relayUUID = crypto.GenerateUUIDv4()
-		reqConn, err := d.DialContext(ctx, "tcp", hbbsAddr)
+		reqConn, err := d.DialContext(ctx, "tcp", rvAddr)
 		if err != nil {
-			return nil, fmt.Errorf("rendezvous: dial hbbs for RequestRelay: %w", err)
+			return nil, fmt.Errorf("rendezvous: dial signaling server for RequestRelay: %w", err)
 		}
 		rfc := transport.NewFramedConn(reqConn)
 		_ = rfc.SetReadDeadline(time.Now().Add(ConnectTimeout))
@@ -425,10 +425,10 @@ func DialPeerViaRendezvous(ctx context.Context, cfg Config, peerID string, force
 		}
 	}
 
-	// Dial hbbr and send RequestRelay with matching UUID.
+	// Dial relay server and send RequestRelay with matching UUID.
 	relayConn, err := d.DialContext(ctx, "tcp", relayHost)
 	if err != nil {
-		return nil, fmt.Errorf("rendezvous: dial hbbr %s: %w", relayHost, err)
+		return nil, fmt.Errorf("rendezvous: dial relay %s: %w", relayHost, err)
 	}
 	framed := transport.NewFramedConn(relayConn)
 	err = framed.SendRendezvous(&protocol.RendezvousMessage{
@@ -441,7 +441,7 @@ func DialPeerViaRendezvous(ctx context.Context, cfg Config, peerID string, force
 	})
 	if err != nil {
 		_ = framed.Close()
-		return nil, fmt.Errorf("rendezvous: hbbr RequestRelay: %w", err)
+		return nil, fmt.Errorf("rendezvous: relay RequestRelay: %w", err)
 	}
 
 	return &RelayDialResult{

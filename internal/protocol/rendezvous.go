@@ -41,7 +41,7 @@ const (
 	PunchFailureLicenseOveruse  PunchHoleFailure = 4
 )
 
-// IdPk matches hbb.IdPk in rendezvous.proto.
+// IdPk carries a peer identifier and its ephemeral Curve25519 public key.
 type IdPk struct {
 	ID              string // field 1
 	PK              []byte // field 2
@@ -212,7 +212,7 @@ type TestNatResponse struct {
 	Port int32 // field 1
 }
 
-// RendezvousMessage matches hbb.RendezvousMessage in rendezvous.proto.
+// RendezvousMessage is the top-level signaling envelope exchanged with the rendezvous server.
 type RendezvousMessage struct {
 	RegisterPeer         *RegisterPeer         // field 6
 	RegisterPeerResponse *RegisterPeerResponse // field 7

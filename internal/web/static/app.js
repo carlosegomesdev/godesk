@@ -1140,7 +1140,7 @@
     cachedSettings.relayServer = $("setRelayServer").value.trim();
     cachedSettings.serverPublicKey = $("setServerKey").value.trim();
     const ok = await saveSettingsToServer(cachedSettings);
-    $("networkFeedback").textContent = ok ? "Rede salva! (Reinicie o app para registrar novo hbbs)" : "Erro ao salvar";
+    $("networkFeedback").textContent = ok ? "Rede salva! (Reinicie o app para aplicar o novo servidor)" : "Erro ao salvar";
     setTimeout(() => ($("networkFeedback").textContent = ""), 4500);
   };
 
@@ -1239,10 +1239,34 @@
         return;
       }
       showToast(`Atualizado para ${data.version}! Reiniciando...`);
-      setTimeout(() => location.reload(), 2200);
+      $("updateStatusText").textContent = `Atualizado para ${data.version}. Aguardando reinicialização...`;
+      waitForRestartAndReload(data.version);
     } catch (_) {
-      setTimeout(() => location.reload(), 2500);
+      waitForRestartAndReload(latestUpdateInfo.latestVersion);
     }
+  }
+
+  function waitForRestartAndReload(targetVersion) {
+    let attempts = 0;
+    const poll = async () => {
+      attempts++;
+      try {
+        const res = await fetch("/api/status", { cache: "no-store" });
+        if (res.ok) {
+          const st = await res.json();
+          if (!targetVersion || st.version === targetVersion || attempts >= 5) {
+            location.reload();
+            return;
+          }
+        }
+      } catch (_) {}
+      if (attempts < 25) {
+        setTimeout(poll, 600);
+      } else {
+        location.reload();
+      }
+    };
+    setTimeout(poll, 900);
   }
 
   $("checkUpdateBtn").onclick = runCheckUpdate;

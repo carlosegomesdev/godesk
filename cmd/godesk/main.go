@@ -282,8 +282,8 @@ func main() {
 		afterUpdate   = flag.Bool("after-update", false, "Internal flag: wait for previous instance to exit after self-update")
 		rvServer      = flag.String("rendezvous", "", "Optional custom rendezvous server (host[:21116])")
 		relayServer   = flag.String("relay", "", "Optional custom relay server (host[:21117])")
-		serverKey     = flag.String("key", "", "Optional hbbs Ed25519 public key (base64)")
-		licenceKey    = flag.String("licence-key", "", "Optional licence/access key for hbbs/hbbr")
+		serverKey     = flag.String("key", "", "Optional signaling server Ed25519 public key (base64)")
+		licenceKey    = flag.String("licence-key", "", "Optional access key for signaling/relay server")
 		fps           = flag.Int("fps", 0, "Override target host capture FPS")
 		quality       = flag.Int("quality", 0, "Override JPEG frame quality (1-100)")
 	)
@@ -295,7 +295,7 @@ func main() {
 
 	// After a self-update, wait briefly for the previous process to close ports.
 	if *afterUpdate {
-		deadline := time.Now().Add(6 * time.Second)
+		deadline := time.Now().Add(8 * time.Second)
 		for time.Now().Before(deadline) && isAlreadyRunning(webURL) {
 			time.Sleep(150 * time.Millisecond)
 		}
@@ -462,7 +462,7 @@ func main() {
 	}
 	if webSrv != nil {
 		go func() { errCh <- webSrv.Run(ctx) }()
-		if !*noWindow {
+		if !*noWindow && !*afterUpdate {
 			go func() {
 				if waitForHTTPReady(*webAddr, 5*time.Second) {
 					openAppWindow(webURL)

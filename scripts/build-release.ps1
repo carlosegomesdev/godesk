@@ -1,4 +1,4 @@
-param(
+﻿param(
     [string]$Version = "",
     [string]$Repo = "carlosegomesdev/godesk"
 )
@@ -31,9 +31,11 @@ Write-Host "==> [1/4] Windows 64-bit (x64)..." -ForegroundColor Cyan
 $env:GOOS = "windows"; $env:GOARCH = "amd64"
 & $goBin build -trimpath -ldflags="$winAppFlags" -o "dist\GoDesk-windows-x64.exe" ./cmd/godesk
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+Copy-Item "dist\GoDesk-windows-x64.exe" "dist\GoDesk.exe" -Force
 Copy-Item "dist\GoDesk-windows-x64.exe" "cmd\godesk-setup\payload\GoDesk.exe" -Force
 & $goBin build -tags setuppayload -trimpath -ldflags="$setupFlags" -o "dist\GoDesk-Setup-x64.exe" ./cmd/godesk-setup
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+Copy-Item "dist\GoDesk-Setup-x64.exe" "dist\GoDesk-Setup.exe" -Force
 
 Write-Host "==> [2/4] Windows 32-bit (x86)..." -ForegroundColor Cyan
 $env:GOOS = "windows"; $env:GOARCH = "386"
@@ -60,8 +62,10 @@ $env:GOOS = "linux"; $env:GOARCH = "arm64"
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 $artifacts = @(
+    "GoDesk-Setup.exe",
     "GoDesk-Setup-x64.exe",
     "GoDesk-Setup-x86.exe",
+    "GoDesk.exe",
     "GoDesk-windows-x64.exe",
     "GoDesk-windows-x86.exe",
     "godesk-macos-amd64",

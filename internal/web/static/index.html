@@ -317,15 +317,15 @@
 
           <!-- Rede -->
           <div id="stabNetwork" class="stab-pane">
-            <h4>Servidor ID / Relay (Opcional)</h4>
-            <p class="modal-sub">Deixe em branco para usar o servidor público padrão automaticamente — basta informar apenas ID e senha para conectar. Preencha somente se quiser usar um servidor próprio (hbbs/hbbr).</p>
+            <h4>Servidor de Sinalização / Relay (Opcional)</h4>
+            <p class="modal-sub">Deixe em branco para usar a rede pública padrão automaticamente — basta informar apenas ID e senha para conectar. Preencha somente se quiser utilizar um servidor próprio de sinalização e relay.</p>
             <div class="form-group">
-              <label>Servidor de ID (hbbs)</label>
-              <input id="setRvServer" type="text" placeholder="ex: rs.seudominio.com:21116" />
+              <label>Servidor de Sinalização (ID)</label>
+              <input id="setRvServer" type="text" placeholder="ex: id.seudominio.com:21116" />
             </div>
             <div class="form-group">
-              <label>Servidor Relay (hbbr)</label>
-              <input id="setRelayServer" type="text" placeholder="ex: rs.seudominio.com:21117" />
+              <label>Servidor Relay</label>
+              <input id="setRelayServer" type="text" placeholder="ex: relay.seudominio.com:21117" />
             </div>
             <div class="form-group">
               <label>Chave Pública (Key Base64)</label>
@@ -337,8 +337,8 @@
 
           <!-- Sobre -->
           <div id="stabAbout" class="stab-pane">
-            <h4>GoDesk Remote Desktop <span id="aboutVerBadge" class="pill ok">v0.2.0</span></h4>
-            <p class="modal-sub">Aplicativo de acesso remoto escrito em Go puro com criptografia ponta a ponta (Ed25519 + NaCl Box/SecretBox + Protobuf v3).</p>
+            <h4>GoDesk Remote Desktop <span id="aboutVerBadge" class="pill ok">v0.3.1</span></h4>
+            <p class="modal-sub">Solução multiplataforma de acesso remoto em Go puro com criptografia ponta a ponta (Ed25519 + NaCl Box/SecretBox + Protobuf v3).<br />Desenvolvido por <strong>Carlos Batista</strong>.</p>
             <div class="btn-row">
               <button id="checkUpdateBtn" class="btn">Verificar Atualizações</button>
               <button id="applyUpdateBtn" class="btn primary hidden">Atualizar e Reiniciar</button>
