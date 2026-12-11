@@ -636,6 +636,8 @@ func (s *Server) videoLoop(ctx context.Context, sess *session) {
 	firstFrame := true
 	startTime := time.Now()
 	lastSent := time.Time{}
+	lastErrLog := time.Time{}
+	suppressedErrs := 0
 
 	for {
 		select {
@@ -653,7 +655,19 @@ func (s *Server) videoLoop(ctx context.Context, sess *session) {
 		dispIdx := int(sess.displayIdx.Load())
 		img, err := s.capturer.CaptureRGBA(dispIdx)
 		if err != nil {
+			if lastErrLog.IsZero() || time.Since(lastErrLog) >= 5*time.Second {
+				log.Printf("[host] session #%d capture error (display=%d, suppressed=%d): %v", sess.id, dispIdx, suppressedErrs, err)
+				lastErrLog = time.Now()
+				suppressedErrs = 0
+			} else {
+				suppressedErrs++
+			}
 			continue
+		}
+		if !lastErrLog.IsZero() {
+			log.Printf("[host] session #%d capture recovered (display=%d)", sess.id, dispIdx)
+			lastErrLog = time.Time{}
+			suppressedErrs = 0
 		}
 
 		h := capture.SampledHash(img)
@@ -667,6 +681,10 @@ func (s *Server) videoLoop(ctx context.Context, sess *session) {
 		}
 		jpegBytes, err := capture.EncodeJPEG(img, q)
 		if err != nil {
+			if lastErrLog.IsZero() || time.Since(lastErrLog) >= 5*time.Second {
+				log.Printf("[host] session #%d encode error: %v", sess.id, err)
+				lastErrLog = time.Now()
+			}
 			continue
 		}
 

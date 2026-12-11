@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 )
 
-func openAppWindow(url string) {
+func openAppWindow(url string, softwareGPU bool) {
 	candidates := []string{
 		"google-chrome",
 		"google-chrome-stable",
@@ -37,6 +37,14 @@ func openAppWindow(url string) {
 		"--hide-crash-restore-bubble",
 		"--disable-features=Translate,AutofillServerCommunication",
 		"--class=GoDesk",
+	}
+	if softwareGPU {
+		args = append(args,
+			"--disable-gpu",
+			"--disable-gpu-compositing",
+			"--disable-accelerated-2d-canvas",
+			"--disable-accelerated-video-decode",
+		)
 	}
 
 	for _, name := range candidates {

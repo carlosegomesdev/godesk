@@ -19,6 +19,14 @@ import (
 	"godesk/internal/transport"
 )
 
+// CodecCapabilities describes which hardware/software video codecs the viewer UI can decode.
+type CodecCapabilities struct {
+	VP8  bool `json:"vp8"`
+	VP9  bool `json:"vp9"`
+	H264 bool `json:"h264"`
+	AV1  bool `json:"av1"`
+}
+
 // ConnectOptions configures a Viewer connection (either Direct IP or Rendezvous Peer ID).
 type ConnectOptions struct {
 	Target           string // IP[:port] for direct, or 9-digit Peer ID for rendezvous
@@ -31,6 +39,7 @@ type ConnectOptions struct {
 	ForceRelay       bool
 	MyID             string
 	MyName           string
+	SupportedCodecs  *CodecCapabilities
 }
 
 // Callbacks receives asynchronous events from the remote host.
@@ -137,6 +146,35 @@ func Connect(ctx context.Context, opts ConnectOptions, cb Callbacks) (*Client, e
 		myPlatform = "Mac OS"
 	}
 
+	decoding := &protocol.SupportedDecoding{
+		AbilityVP8:  1,
+		AbilityVP9:  1,
+		AbilityH264: 1,
+		AbilityAV1:  1,
+		Prefer:      4, // Prefer VP8 for universal zero-config WebCodecs compatibility
+	}
+	if opts.SupportedCodecs != nil {
+		sc := opts.SupportedCodecs
+		b2i := func(v bool) int32 {
+			if v {
+				return 1
+			}
+			return 0
+		}
+		decoding = &protocol.SupportedDecoding{
+			AbilityVP8:  b2i(sc.VP8),
+			AbilityVP9:  b2i(sc.VP9),
+			AbilityH264: b2i(sc.H264),
+			AbilityAV1:  b2i(sc.AV1),
+			Prefer:      4, // VP8 first (universal CPU software fallback)
+		}
+		if !sc.VP8 && sc.VP9 {
+			decoding.Prefer = 2
+		} else if !sc.VP8 && !sc.VP9 && sc.H264 {
+			decoding.Prefer = 3
+		}
+	}
+
 	pwHash := crypto.HashPassword(opts.Password, hashMsg.Salt, hashMsg.Challenge)
 	err = fc.SendMessage(&protocol.Message{
 		LoginRequest: &protocol.LoginRequest{
@@ -145,14 +183,8 @@ func Connect(ctx context.Context, opts ConnectOptions, cb Callbacks) (*Client, e
 			MyID:     myID,
 			MyName:   myName,
 			Option: &protocol.OptionMessage{
-				ImageQuality: 3, // Balanced
-				SupportedDecoding: &protocol.SupportedDecoding{
-					AbilityVP8:  1,
-					AbilityVP9:  1,
-					AbilityH264: 1,
-					AbilityAV1:  1,
-					Prefer:      4, // Prefer VP8 for universal zero-config WebCodecs compatibility
-				},
+				ImageQuality:      3, // Balanced
+				SupportedDecoding: decoding,
 			},
 			Version:    rendezvous.Version,
 			MyPlatform: myPlatform,

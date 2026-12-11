@@ -19,9 +19,9 @@ import (
 )
 
 // Overridden at build time via:
-// -ldflags "-X godesk/internal/updater.Version=v0.3.1 -X godesk/internal/updater.Repo=carlosegomesdev/godesk"
+// -ldflags "-X godesk/internal/updater.Version=v0.3.2 -X godesk/internal/updater.Repo=carlosegomesdev/godesk"
 var (
-	Version = "v0.3.1"
+	Version = "v0.3.2"
 	Repo    = "carlosegomesdev/godesk"
 )
 

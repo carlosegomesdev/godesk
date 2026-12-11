@@ -15,8 +15,8 @@ import (
 	"unsafe"
 )
 
-// Injected via -ldflags "-X main.AppVersion=v0.3.1"
-var AppVersion = "v0.3.1"
+// Injected via -ldflags "-X main.AppVersion=v0.3.2"
+var AppVersion = "v0.3.2"
 
 var (
 	user32         = syscall.NewLazyDLL("user32.dll")

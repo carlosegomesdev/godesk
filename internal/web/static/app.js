@@ -39,14 +39,14 @@
   let cachedRecents = [];
   let cachedLanPeers = [];
   let cachedSettings = {
-    theme: "dark", fps: 20, jpegQuality: 65, secureDirect: true,
+    theme: "dark", fps: 20, jpegQuality: 65, softwareVideo: false, secureDirect: true,
     permissions: { allowKeyboard: true, allowClipboard: true, allowFileTransfer: true },
     rendezvousServer: "", relayServer: "", serverPublicKey: "",
   };
   let settingsInitialized = false;
 
   const canvas = $("remoteCanvas");
-  const ctx = canvas.getContext("2d");
+  const ctx = canvas.getContext("2d", { alpha: false }) || canvas.getContext("2d");
   canvas.classList.add("fit");
 
   // --- Suppress browser/webview inherited menus, drag navigation, and reload shortcuts ---
@@ -501,15 +501,54 @@
     }
   }
 
+  const codecCapCache = {};
+  async function probeVideoCapabilities(forceSoftware) {
+    const key = forceSoftware ? "sw" : "auto";
+    if (codecCapCache[key]) return codecCapCache[key];
+
+    const caps = { vp8: false, vp9: false, h264: false, av1: false };
+    if (typeof VideoDecoder === "undefined" || typeof VideoDecoder.isConfigSupported !== "function") {
+      codecCapCache[key] = caps;
+      return caps;
+    }
+
+    const testCodec = async (candidates, swOnly) => {
+      const accelOrder = swOnly ? ["prefer-software"] : ["no-preference", "prefer-software"];
+      for (const accel of accelOrder) {
+        for (const codec of candidates) {
+          try {
+            const res = await VideoDecoder.isConfigSupported({ codec, hardwareAcceleration: accel });
+            if (res && res.supported) return true;
+          } catch (_) {}
+        }
+      }
+      return false;
+    };
+
+    caps.vp8 = await testCodec(["vp8"], forceSoftware);
+    caps.vp9 = await testCodec(["vp09.00.10.08", "vp09.00.51.08"], forceSoftware);
+    if (!forceSoftware) {
+      caps.h264 = await testCodec(["avc1.42001f", "avc1.42E01F", "avc1.4D001F"], false);
+      caps.av1 = await testCodec(["av01.0.08M.08"], false);
+    }
+    codecCapCache[key] = caps;
+    return caps;
+  }
+
   function startConnection(target, password, useRv, rvServer, rememberPassword, openDrawer) {
     openDrawerAfterConnect = openDrawer;
+    hasRenderedFrame = false;
+    softwareDecodeMode = Boolean(cachedSettings.softwareVideo);
+    notifiedSwFallback = false;
+    decoderProfileIdx = 0;
     if (ws) ws.close();
 
     const proto = location.protocol === "https:" ? "wss:" : "ws:";
     ws = new WebSocket(`${proto}//${location.host}/ws/viewer`);
     ws.binaryType = "arraybuffer";
 
-    ws.onopen = () => {
+    ws.onopen = async () => {
+      const supportedCodecs = await probeVideoCapabilities(softwareDecodeMode);
       wsSend({
         type: "connect",
         target,
@@ -518,6 +557,7 @@
         useRendezvous: useRv,
         rendezvousServer: rvServer,
         forceRelay: true,
+        supportedCodecs,
       });
     };
 
@@ -586,11 +626,13 @@
           }
         });
         // Size canvas immediately so mouse/keyboard work even before first frame arrives.
-        canvas.width = remoteWidth;
-        canvas.height = remoteHeight;
-        ctx.fillStyle = "#111";
-        ctx.fillRect(0, 0, remoteWidth, remoteHeight);
-        resetVideoDecoder();
+        if (!hasRenderedFrame) {
+          canvas.width = remoteWidth;
+          canvas.height = remoteHeight;
+          ctx.fillStyle = "#111";
+          ctx.fillRect(0, 0, remoteWidth, remoteHeight);
+          resetVideoDecoder();
+        }
 
         switchWindowView("session");
         wsSend({ type: "refresh" });
@@ -650,20 +692,27 @@
     }
   }
 
-  // --- Canvas Rendering (JPEG + GPU WebCodecs for VP8 / VP9 / H.264 / AV1) ---
+  // --- Canvas Rendering (JPEG + WebCodecs with automatic software fallback for legacy GPUs) ---
+  let hasRenderedFrame = false;
   let rendering = false;
   let pendingBlob = null;
+  let useLegacyImgDraw = typeof createImageBitmap !== "function";
   let videoDecoder = null;
   let videoDecoderCodec = 0;
+  let softwareDecodeMode = false;
+  let notifiedSwFallback = false;
+  let decoderProfileIdx = 0;
+  let chunksSinceOutput = 0;
+  let firstChunkAt = 0;
   let waitingForKey = true;
   let lastRefreshReq = 0;
   let chunkTimestamp = 0;
 
   const WEBCODECS_MAP = {
-    0x02: { name: "H264", codec: "avc1.42001f" },
-    0x03: { name: "VP8",  codec: "vp8" },
-    0x04: { name: "VP9",  codec: "vp09.00.10.08" },
-    0x05: { name: "AV1",  codec: "av01.0.04M.08" },
+    0x02: { name: "H264", codecs: ["avc1.42001f", "avc1.42E01F", "avc1.4D001F", "avc1.640028"] },
+    0x03: { name: "VP8",  codecs: ["vp8"] },
+    0x04: { name: "VP9",  codecs: ["vp09.00.10.08", "vp09.00.51.08"] },
+    0x05: { name: "AV1",  codecs: ["av01.0.08M.08"] },
   };
 
   function resetVideoDecoder() {
@@ -675,6 +724,25 @@
     waitingForKey = true;
     activeCodecName = "";
     chunkTimestamp = 0;
+    chunksSinceOutput = 0;
+    firstChunkAt = 0;
+  }
+
+  function triggerSoftwareDecodeFallback(codecByte, reason) {
+    console.warn("[godesk] Switching WebCodecs decoder fallback:", reason);
+    const spec = WEBCODECS_MAP[codecByte];
+    if (!softwareDecodeMode) {
+      softwareDecodeMode = true;
+      decoderProfileIdx = 0;
+      if (!notifiedSwFallback) {
+        notifiedSwFallback = true;
+        showToast("Modo software ativado para compatibilidade de vídeo");
+      }
+    } else if (spec && spec.codecs.length > 1) {
+      decoderProfileIdx = (decoderProfileIdx + 1) % spec.codecs.length;
+    }
+    resetVideoDecoder();
+    wsSend({ type: "refresh" });
   }
 
   function bumpFrameStats(codecLabel) {
@@ -697,9 +765,12 @@
       return true;
     }
     resetVideoDecoder();
-    try {
-      videoDecoder = new VideoDecoder({
+    const codecStr = spec.codecs[decoderProfileIdx % spec.codecs.length];
+    const tryConfigure = (useSw) => {
+      const dec = new VideoDecoder({
         output: (frame) => {
+          chunksSinceOutput = 0;
+          firstChunkAt = 0;
           const w = frame.displayWidth || frame.codedWidth;
           const h = frame.displayHeight || frame.codedHeight;
           if (w > 0 && h > 0 && (canvas.width !== w || canvas.height !== h)) {
@@ -710,21 +781,43 @@
           }
           ctx.drawImage(frame, 0, 0);
           frame.close();
-          bumpFrameStats(spec.name);
+          hasRenderedFrame = true;
+          bumpFrameStats(useSw ? `${spec.name} (SW)` : spec.name);
         },
-        error: () => {
-          resetVideoDecoder();
-          wsSend({ type: "refresh" });
+        error: (err) => {
+          triggerSoftwareDecodeFallback(codecByte, err);
         },
       });
-      videoDecoder.configure({
-        codec: spec.codec,
-        optimizeForLatency: true,
-      });
+      const cfg = {
+        codec: codecStr,
+        hardwareAcceleration: useSw ? "prefer-software" : "no-preference",
+      };
+      if (!useSw) {
+        cfg.optimizeForLatency = true;
+      }
+      dec.configure(cfg);
+      return dec;
+    };
+
+    try {
+      videoDecoder = tryConfigure(softwareDecodeMode);
       videoDecoderCodec = codecByte;
       waitingForKey = true;
       return true;
-    } catch (_) {
+    } catch (err) {
+      if (!softwareDecodeMode) {
+        softwareDecodeMode = true;
+        try {
+          videoDecoder = tryConfigure(true);
+          videoDecoderCodec = codecByte;
+          waitingForKey = true;
+          if (!notifiedSwFallback) {
+            notifiedSwFallback = true;
+            showToast("Modo software ativado para compatibilidade de vídeo");
+          }
+          return true;
+        } catch (_) {}
+      }
       resetVideoDecoder();
       return false;
     }
@@ -732,12 +825,28 @@
 
   function isLikelyKeyframe(codecByte, payload, flagKey) {
     if (flagKey) return true;
+    if (codecByte === 0x02 && payload.length >= 5) {
+      // H.264 Annex B: look for SPS (7) or IDR slice (5) after 00 00 01 / 00 00 00 01 start code.
+      const limit = Math.min(payload.length - 4, 256);
+      for (let i = 0; i < limit; i++) {
+        if (payload[i] === 0 && payload[i + 1] === 0) {
+          let nalIdx = -1;
+          if (payload[i + 2] === 1) nalIdx = i + 3;
+          else if (payload[i + 2] === 0 && payload[i + 3] === 1) nalIdx = i + 4;
+          if (nalIdx > 0 && nalIdx < payload.length) {
+            const nalType = payload[nalIdx] & 0x1f;
+            if (nalType === 5 || nalType === 7) return true;
+          }
+        }
+      }
+      return false;
+    }
     if (codecByte === 0x03 && payload.length >= 1) {
       // VP8 bitstream: bit 0 of frame tag == 0 means keyframe.
       return (payload[0] & 0x01) === 0;
     }
     if (codecByte === 0x04 && payload.length >= 1) {
-      // VP9 uncompressed header: profile 0..2 bit 4 (0x10) == 0 often indicates keyframe.
+      // VP9 uncompressed header: bit 2 (0x04) == 0 indicates keyframe when show_existing_frame == 0.
       return (payload[0] & 0x04) === 0;
     }
     return false;
@@ -774,34 +883,84 @@
     }
 
     try {
-      // Drop non-key frames if decoder queue backs up to preserve low latency.
-      if (!isKey && videoDecoder.decodeQueueSize > 3) return;
+      // Drop non-key frames if decoder queue backs up; wait for next keyframe so inter-frame decode stays valid.
+      if (!isKey && videoDecoder.decodeQueueSize > 3) {
+        waitingForKey = true;
+        const now = performance.now();
+        if (now - lastRefreshReq > 1000) {
+          lastRefreshReq = now;
+          wsSend({ type: "refresh" });
+        }
+        return;
+      }
+      if (!firstChunkAt) firstChunkAt = performance.now();
+      chunksSinceOutput++;
+      if (!softwareDecodeMode && chunksSinceOutput >= 12 && (performance.now() - firstChunkAt) > 2500) {
+        triggerSoftwareDecodeFallback(codecByte, "hardware decoder produced no output frames");
+        return;
+      }
       chunkTimestamp += 33333;
       videoDecoder.decode(new EncodedVideoChunk({
         type: isKey ? "key" : "delta",
         timestamp: chunkTimestamp,
         data: payload,
       }));
-    } catch (_) {
-      resetVideoDecoder();
-      wsSend({ type: "refresh" });
+    } catch (err) {
+      triggerSoftwareDecodeFallback(codecByte, err);
     }
+  }
+
+  function drawBlobWithImage(blob) {
+    return new Promise((resolve) => {
+      const url = URL.createObjectURL(blob);
+      const img = new Image();
+      img.onload = () => {
+        if (canvas.width !== img.naturalWidth || canvas.height !== img.naturalHeight) {
+          canvas.width = img.naturalWidth;
+          canvas.height = img.naturalHeight;
+          remoteWidth = img.naturalWidth;
+          remoteHeight = img.naturalHeight;
+        }
+        ctx.drawImage(img, 0, 0);
+        URL.revokeObjectURL(url);
+        hasRenderedFrame = true;
+        bumpFrameStats("JPEG");
+        resolve();
+      };
+      img.onerror = () => {
+        URL.revokeObjectURL(url);
+        resolve();
+      };
+      img.src = url;
+    });
   }
 
   async function drawBlob(blob) {
     rendering = true;
     try {
-      const bmp = await createImageBitmap(blob);
-      if (canvas.width !== bmp.width || canvas.height !== bmp.height) {
-        canvas.width = bmp.width;
-        canvas.height = bmp.height;
-        remoteWidth = bmp.width;
-        remoteHeight = bmp.height;
+      if (!useLegacyImgDraw && typeof createImageBitmap === "function") {
+        try {
+          const bmp = await createImageBitmap(blob);
+          if (canvas.width !== bmp.width || canvas.height !== bmp.height) {
+            canvas.width = bmp.width;
+            canvas.height = bmp.height;
+            remoteWidth = bmp.width;
+            remoteHeight = bmp.height;
+          }
+          ctx.drawImage(bmp, 0, 0);
+          bmp.close();
+          hasRenderedFrame = true;
+          bumpFrameStats("JPEG");
+        } catch (_) {
+          useLegacyImgDraw = true;
+          await drawBlobWithImage(blob);
+        }
+      } else {
+        await drawBlobWithImage(blob);
       }
-      ctx.drawImage(bmp, 0, 0);
-      bmp.close();
-      bumpFrameStats("JPEG");
-    } catch (_) {}
+    } catch (err) {
+      console.error("[godesk] JPEG draw error:", err);
+    }
     rendering = false;
     if (pendingBlob) {
       const next = pendingBlob;
@@ -1092,6 +1251,7 @@
     $("setTheme").value = st.theme || "dark";
     $("setFPS").value = st.fps || 20;
     $("setQuality").value = st.jpegQuality || 65;
+    $("setSoftwareVideo").checked = Boolean(st.softwareVideo);
     $("passModeSelect").value = passMode || "both";
     $("permKeyboard").checked = st.permissions?.allowKeyboard ?? true;
     $("permClipboard").checked = st.permissions?.allowClipboard ?? true;
@@ -1116,6 +1276,7 @@
     cachedSettings.theme = $("setTheme").value;
     cachedSettings.fps = parseInt($("setFPS").value, 10) || 20;
     cachedSettings.jpegQuality = parseInt($("setQuality").value, 10) || 65;
+    cachedSettings.softwareVideo = $("setSoftwareVideo").checked;
     applyTheme(cachedSettings.theme);
     const ok = await saveSettingsToServer(cachedSettings);
     $("generalFeedback").textContent = ok ? "Configurações salvas!" : "Erro ao salvar";

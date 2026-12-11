@@ -278,6 +278,10 @@
                 <input id="setQuality" type="number" min="10" max="100" value="65" />
               </div>
             </div>
+            <label class="switch-row" style="margin-bottom:12px">
+              <input id="setSoftwareVideo" type="checkbox" />
+              Modo compatibilidade de vídeo (GPU antiga / decodificação em software)
+            </label>
             <button id="saveGeneralBtn" class="btn primary">Salvar Geral</button>
             <span id="generalFeedback" class="feedback-text"></span>
           </div>
@@ -337,7 +341,7 @@
 
           <!-- Sobre -->
           <div id="stabAbout" class="stab-pane">
-            <h4>GoDesk Remote Desktop <span id="aboutVerBadge" class="pill ok">v0.3.1</span></h4>
+            <h4>GoDesk Remote Desktop <span id="aboutVerBadge" class="pill ok">v0.3.2</span></h4>
             <p class="modal-sub">Solução multiplataforma de acesso remoto em Go puro com criptografia ponta a ponta (Ed25519 + NaCl Box/SecretBox + Protobuf v3).<br />Desenvolvido por <strong>Carlos Batista</strong>.</p>
             <div class="btn-row">
               <button id="checkUpdateBtn" class="btn">Verificar Atualizações</button>

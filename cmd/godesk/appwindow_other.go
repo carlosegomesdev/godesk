@@ -7,7 +7,7 @@ import (
 	"runtime"
 )
 
-func openAppWindow(url string) {
+func openAppWindow(url string, _ bool) {
 	switch runtime.GOOS {
 	case "darwin":
 		_ = exec.Command("open", url).Start()

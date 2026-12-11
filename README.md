@@ -29,11 +29,11 @@ A arquitetura combina protocolo binário próprio sobre Protobuf v3, criptografi
   - Autenticação challenge-response **SHA-256 duplo com salt** e comparação em tempo constante.
   - Permissões granulares no host (teclado/mouse, área de transferência, transferência de arquivos e modo direto seguro).
 - **Multiplataforma Nativo (Zero-CGO)**
-  - **Windows (`x64` e `x86`)**: captura multi-monitor Win32 GDI com Per-Monitor DPI Awareness V2 e reuso de buffer RGBA, injeção via `SendInput` (ABI nativa 64-bit e 32-bit) e clipboard Win32.
+  - **Windows (`x64` e `x86`)**: captura multi-monitor Win32 GDI com Per-Monitor DPI Awareness V2, reuso de buffer RGBA e failover automático multi-estratégia para GPUs antigas/básicas (`CreateDIBSection` → `GetDIBits` → `SRCCOPY` → `GetWindowDC` → DC por monitor), injeção via `SendInput` (ABI nativa 64-bit e 32-bit) e clipboard Win32.
   - **macOS (`amd64` e `arm64`)**: captura nativa via `screencapture`, clipboard via `pbpaste`/`pbcopy` e controle de entrada via `cliclick`/`osascript`.
   - **Linux (`amd64` e `arm64`)**: captura Wayland/X11 (`grim`, `scrot`, `import`, `ffmpeg` + `xrandr`), clipboard (`wl-copy`/`xclip`/`xsel`) e controle via `xdotool`.
-- **Viewer Acelerado & Experiência Desktop**
-  - Decodificação acelerada por hardware via **WebCodecs (`VP8`, `VP9`, `H.264`, `AV1`)** e fallback **JPEG** de baixa latência.
+- **Viewer Acelerado & Compatibilidade com GPUs Antigas**
+  - Decodificação via **WebCodecs (`VP8`, `VP9`, `H.264`, `AV1`)** com detecção real de capacidades, fallback automático para **decodificação em software (`prefer-software`)**, modo compatibilidade de vídeo (`--software-gpu` ou Configurações → Geral) e renderização JPEG com fallback `Image()`.
   - Interface desktop nativa embutida (`//go:embed`) com temas **Escuro e Claro**, sessões recentes, favoritos, chat bidirecional, gerenciador de arquivos (blocos de 128 KiB) e barra flutuante recolhível.
 - **Instalador Windows & Atualização Automática**
   - Instalador nativo (`GoDesk-Setup-x64.exe` / `GoDesk-Setup-x86.exe`) com atalhos e registro em Programas e Recursos.
@@ -86,6 +86,9 @@ go build -trimpath -ldflags="-s -w -H=windowsgui" -o GoDesk.exe ./cmd/godesk
 
 # Executar apenas como Host headless (sem abrir interface)
 .\GoDesk.exe --mode host --no-window --fixed-password "MinhaSenhaForte"
+
+# Executar em modo compatibilidade de vídeo (GPUs antigas/básicas)
+.\GoDesk.exe --software-gpu
 
 # Utilizar servidor próprio de sinalização e relay (opcional)
 .\GoDesk.exe --rendezvous id.seudominio.com:21116 --relay relay.seudominio.com:21117 --key "<CHAVE_PUB_BASE64>"

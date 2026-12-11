@@ -11,7 +11,7 @@ import (
 
 // openAppWindow launches GoDesk as a clean standalone desktop app window without
 // browser toolbars, infobars, translate banners, sidebars, or crash-restore bubbles.
-func openAppWindow(url string) {
+func openAppWindow(url string, softwareGPU bool) {
 	candidates := []string{
 		filepath.Join(os.Getenv("ProgramFiles(x86)"), "Microsoft", "Edge", "Application", "msedge.exe"),
 		filepath.Join(os.Getenv("ProgramFiles"), "Microsoft", "Edge", "Application", "msedge.exe"),
@@ -41,6 +41,14 @@ func openAppWindow(url string) {
 		"--suppress-message-center-popups",
 		"--disable-features=Translate,msEdgeSidebarV2,EdgeCollections,msEdgeMiniMenu,AutofillServerCommunication,InterestFeedContentSuggestions",
 		"--app-auto-launched",
+	}
+	if softwareGPU {
+		args = append(args,
+			"--disable-gpu",
+			"--disable-gpu-compositing",
+			"--disable-accelerated-2d-canvas",
+			"--disable-accelerated-video-decode",
+		)
 	}
 
 	for _, bin := range candidates {

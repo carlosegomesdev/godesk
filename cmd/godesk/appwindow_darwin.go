@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 )
 
-func openAppWindow(url string) {
+func openAppWindow(url string, softwareGPU bool) {
 	candidates := []string{
 		"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
 		"/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
@@ -31,6 +31,14 @@ func openAppWindow(url string) {
 		"--disable-session-crashed-bubble",
 		"--hide-crash-restore-bubble",
 		"--disable-features=Translate,AutofillServerCommunication",
+	}
+	if softwareGPU {
+		args = append(args,
+			"--disable-gpu",
+			"--disable-gpu-compositing",
+			"--disable-accelerated-2d-canvas",
+			"--disable-accelerated-video-decode",
+		)
 	}
 
 	for _, bin := range candidates {

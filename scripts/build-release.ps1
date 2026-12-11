@@ -1,4 +1,4 @@
-﻿param(
+param(
     [string]$Version = "",
     [string]$Repo = "carlosegomesdev/godesk"
 )

@@ -31,10 +31,11 @@ type persistedConfig struct {
 	Password         string           `json:"password"`
 	FixedPassword    string           `json:"fixed_password,omitempty"`
 	PasswordMode     string           `json:"password_mode,omitempty"`
-	Theme            string           `json:"theme,omitempty"`
-	FPS              int              `json:"fps,omitempty"`
-	JPEGQuality      int              `json:"jpeg_quality,omitempty"`
-	SecureDirect     *bool            `json:"secure_direct,omitempty"`
+	Theme            string            `json:"theme,omitempty"`
+	FPS              int               `json:"fps,omitempty"`
+	JPEGQuality      int               `json:"jpeg_quality,omitempty"`
+	SoftwareVideo    bool              `json:"software_video,omitempty"`
+	SecureDirect     *bool             `json:"secure_direct,omitempty"`
 	Permissions      *host.Permissions `json:"permissions,omitempty"`
 	RendezvousServer string           `json:"rendezvous_server,omitempty"`
 	RelayServer      string           `json:"relay_server,omitempty"`
@@ -86,6 +87,7 @@ func (s *configStore) GetSettings() web.AppSettings {
 		Theme:            theme,
 		FPS:              fps,
 		JPEGQuality:      q,
+		SoftwareVideo:    s.cfg.SoftwareVideo,
 		SecureDirect:     sec,
 		Permissions:      perms,
 		RendezvousServer: s.cfg.RendezvousServer,
@@ -100,6 +102,7 @@ func (s *configStore) SaveSettings(next web.AppSettings) error {
 	s.cfg.Theme = next.Theme
 	s.cfg.FPS = next.FPS
 	s.cfg.JPEGQuality = next.JPEGQuality
+	s.cfg.SoftwareVideo = next.SoftwareVideo
 	sec := next.SecureDirect
 	s.cfg.SecureDirect = &sec
 	p := next.Permissions
@@ -279,6 +282,7 @@ func main() {
 		secureDirect  = flag.Bool("secure-direct", true, "Require NaCl encryption handshake on direct TCP connections")
 		webAddr       = flag.String("web-addr", "127.0.0.1:8080", "Embedded App UI HTTP listen address")
 		noWindow      = flag.Bool("no-window", false, "Do not automatically open the desktop app window")
+		softwareGPU   = flag.Bool("software-gpu", false, "Disable GPU acceleration in desktop window (compatibility mode for older GPUs)")
 		afterUpdate   = flag.Bool("after-update", false, "Internal flag: wait for previous instance to exit after self-update")
 		rvServer      = flag.String("rendezvous", "", "Optional custom rendezvous server (host[:21116])")
 		relayServer   = flag.String("relay", "", "Optional custom relay server (host[:21117])")
@@ -305,7 +309,7 @@ func main() {
 	// Single-instance behavior: if GoDesk is already running, just bring up the app window.
 	if (*mode == "both" || *mode == "web") && isAlreadyRunning(webURL) {
 		if !*noWindow {
-			openAppWindow(webURL)
+			openAppWindow(webURL, *softwareGPU)
 		}
 		return
 	}
@@ -361,6 +365,10 @@ func main() {
 	}
 	if *quality > 0 {
 		cfg.JPEGQuality = *quality
+		dirty = true
+	}
+	if flagSet["software-gpu"] {
+		cfg.SoftwareVideo = *softwareGPU
 		dirty = true
 	}
 	if dirty {
@@ -463,9 +471,10 @@ func main() {
 	if webSrv != nil {
 		go func() { errCh <- webSrv.Run(ctx) }()
 		if !*noWindow && !*afterUpdate {
+			useSoftwareGPU := *softwareGPU || settings.SoftwareVideo
 			go func() {
 				if waitForHTTPReady(*webAddr, 5*time.Second) {
-					openAppWindow(webURL)
+					openAppWindow(webURL, useSoftwareGPU)
 				}
 			}()
 		}

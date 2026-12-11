@@ -76,3 +76,28 @@ func SampledHash(img *image.RGBA) uint64 {
 	}
 	return h
 }
+
+// IsAllZeroRGB performs a fast strided sample over a 32-bit BGRA/RGBA pixel buffer
+// to detect completely blank/black captures returned by faulty display drivers.
+func IsAllZeroRGB(buf []byte) bool {
+	if len(buf) < 4 {
+		return true
+	}
+	pixels := len(buf) / 4
+	step := pixels / 256
+	if step < 1 {
+		step = 1
+	}
+	stride := step * 4
+	for i := 0; i+2 < len(buf); i += stride {
+		if (buf[i] | buf[i+1] | buf[i+2]) != 0 {
+			return false
+		}
+	}
+	// Also sample the center pixel in case a small UI window is centered on a dark desktop.
+	mid := (pixels / 2) * 4
+	if mid+2 < len(buf) && (buf[mid]|buf[mid+1]|buf[mid+2]) != 0 {
+		return false
+	}
+	return true
+}

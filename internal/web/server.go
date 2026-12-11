@@ -49,6 +49,7 @@ type AppSettings struct {
 	Theme            string           `json:"theme"` // "dark" or "light"
 	FPS              int              `json:"fps"`
 	JPEGQuality      int              `json:"jpegQuality"`
+	SoftwareVideo    bool             `json:"softwareVideo"`
 	SecureDirect     bool             `json:"secureDirect"`
 	Permissions      host.Permissions `json:"permissions"`
 	RendezvousServer string           `json:"rendezvousServer"`
@@ -468,14 +469,15 @@ type wsClientMsg struct {
 	Type string `json:"type"`
 
 	// connect
-	Target           string `json:"target"`
-	Password         string `json:"password"`
-	RememberPassword bool   `json:"rememberPassword"`
-	UseRendezvous    bool   `json:"useRendezvous"`
-	RendezvousServer string `json:"rendezvousServer"`
-	RelayServer      string `json:"relayServer"`
-	ServerPublicKey  string `json:"serverPublicKey"`
-	ForceRelay       bool   `json:"forceRelay"`
+	Target           string                    `json:"target"`
+	Password         string                    `json:"password"`
+	RememberPassword bool                      `json:"rememberPassword"`
+	UseRendezvous    bool                      `json:"useRendezvous"`
+	RendezvousServer string                    `json:"rendezvousServer"`
+	RelayServer      string                    `json:"relayServer"`
+	ServerPublicKey  string                    `json:"serverPublicKey"`
+	ForceRelay       bool                      `json:"forceRelay"`
+	SupportedCodecs  *viewer.CodecCapabilities `json:"supportedCodecs,omitempty"`
 
 	// mouse
 	Mask int32 `json:"mask"`
@@ -604,6 +606,7 @@ func (s *Server) handleViewerWS(w http.ResponseWriter, r *http.Request) {
 				RelayServer:      relaySrv,
 				ServerPublicKey:  srvKey,
 				ForceRelay:       m.ForceRelay || useRv,
+				SupportedCodecs:  m.SupportedCodecs,
 			}, viewer.Callbacks{
 				OnVideoFrame: func(codec string, data []byte, key bool, display int32) {
 					var tag byte = 0x01 // JPEG
