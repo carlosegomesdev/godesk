@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GoDesk</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <!-- RustDesk-style Window Tab Bar -->
+  <header class="tabbar">
+    <div class="window-tabs">
+      <button id="tabHomeBtn" class="win-tab active">
+        <span class="tab-icon">🏠</span>
+        <span>Início</span>
+      </button>
+      <button id="tabSessionBtn" class="win-tab hidden">
+        <span class="tab-icon">🖥</span>
+        <span id="tabSessionTitle">Sessão Remota</span>
+        <span id="tabSessionClose" class="tab-close" title="Fechar sessão">×</span>
+      </button>
+    </div>
+
+    <div class="tabbar-actions">
+      <button id="themeToggleBtn" class="icon-btn" title="Alternar tema Claro / Escuro">☀</button>
+      <button id="openSettingsBtn" class="icon-btn" title="Configurações">⚙</button>
+      <button id="shutdownBtn" class="icon-btn danger-hover" title="Encerrar GoDesk">⏻</button>
+    </div>
+  </header>
+
+  <!-- VIEW 1: HOME (RustDesk 2-column Desktop Layout) -->
+  <div id="homeView" class="home-view">
+    <!-- Left Sidebar: Seu Desktop -->
+    <aside class="left-pane">
+      <div class="brand-row">
+        <div class="rd-logo">G</div>
+        <div>
+          <div class="brand-name">GoDesk</div>
+          <div class="brand-ver" id="appVersion">1.5.5-godesk</div>
+        </div>
+      </div>
+
+      <div class="section-label">Seu Desktop</div>
+
+      <div class="id-card">
+        <div class="id-label-row">
+          <span>ID</span>
+          <button class="link-btn" data-copy="localIdRaw" title="Copiar ID">Copiar</button>
+        </div>
+        <div id="localIdFormatted" class="big-id">--- --- ---</div>
+        <span id="localIdRaw" class="hidden"></span>
+      </div>
+
+      <div class="pass-card">
+        <div class="id-label-row">
+          <span>Senha</span>
+          <div class="mini-actions">
+            <button id="togglePassBtn" class="mini-icon" title="Mostrar / Ocultar">👁</button>
+            <button class="mini-icon" data-copy="localPassRaw" title="Copiar senha">📋</button>
+            <button id="regenPassBtn" class="mini-icon" title="Gerar nova senha temporária">↻</button>
+          </div>
+        </div>
+        <div id="localPassDisplay" class="pass-value">••••••••</div>
+        <div class="fixed-row">
+          <span id="fixedPassPill" class="pill muted">Sem senha fixa</span>
+          <button id="openSecurityBtn" class="link-btn">Definir senha fixa</button>
+        </div>
+      </div>
+
+      <p class="hint-text">
+        Sua área de trabalho pode ser acessada com este ID (ou IP direto <code id="localDirectCode">:21118</code>) e senha.
+      </p>
+
+      <!-- Active Incoming Connections (Connection Manager) -->
+      <div id="incomingBox" class="incoming-box hidden">
+        <div class="incoming-header">
+          <span>Conexões Recebidas</span>
+          <span id="incomingCount" class="pill ok">0</span>
+        </div>
+        <div id="incomingList" class="incoming-list"></div>
+        <div class="incoming-chat">
+          <div id="hostChatLog" class="chat-log compact"></div>
+          <div class="chat-input-row">
+            <input id="hostChatInput" type="text" placeholder="Chat com viewer..." />
+            <button id="hostChatSend" class="btn small primary">Enviar</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="left-footer">
+        <div class="status-line">
+          <span id="statusDot" class="dot online"></span>
+          <span id="statusText">Pronto</span>
+        </div>
+        <div id="statusSub" class="status-sub">Acesso direto ativo • NaCl</div>
+      </div>
+    </aside>
+
+    <!-- Right Main Panel: Control Remote Desktop + Recents / Favorites / LAN -->
+    <section class="right-pane">
+      <div class="remote-connect-card">
+        <h2>Controlar Área de Trabalho Remota</h2>
+        <div class="remote-input-box">
+          <span class="input-prefix">🖥</span>
+          <input id="targetInput" type="text" placeholder="Digite o ID Remoto ou IP (ex: 127.0.0.1:21118)" autocomplete="off" />
+          <button id="connectFilesBtn" class="btn secondary" title="Conectar direto no Gerenciador de Arquivos">📁 Arquivos</button>
+          <button id="connectBtn" class="btn primary big-connect">Conectar →</button>
+        </div>
+        <div id="connectError" class="alert hidden"></div>
+      </div>
+
+      <!-- Device Tabs (RustDesk style) -->
+      <div class="device-tabs-row">
+        <div class="device-tabs">
+          <button class="dev-tab active" data-devtab="recents">Sessões Recentes</button>
+          <button class="dev-tab" data-devtab="favorites">Favoritos</button>
+          <button class="dev-tab" data-devtab="lan">Descoberta na LAN</button>
+        </div>
+        <button id="lanRefreshBtn" class="btn small hidden">↻ Procurar na LAN</button>
+      </div>
+
+      <div id="peersGrid" class="peers-grid"></div>
+      <div id="peersEmpty" class="empty-state hidden">
+        <div class="empty-icon">🖥</div>
+        <p id="peersEmptyText">Nenhuma sessão recente ainda.</p>
+      </div>
+    </section>
+  </div>
+
+  <!-- VIEW 2: ACTIVE REMOTE SESSION (RustDesk Floating Toolbar + Canvas + Drawer) -->
+  <div id="sessionView" class="session-view hidden">
+    <!-- Floating Collapsible Center Toolbar -->
+    <div id="floatingBarWrap" class="floating-bar-wrap">
+      <div id="floatingBar" class="floating-bar">
+        <div class="fb-group">
+          <span id="encIcon" class="enc-icon" title="Conexão Criptografada NaCl">🔒</span>
+          <span id="peerTitle" class="fb-title">Remoto</span>
+          <span id="statsBadge" class="fb-stats">0 FPS • -- ms</span>
+        </div>
+
+        <div class="fb-sep"></div>
+
+        <div class="fb-group">
+          <select id="displaySelect" class="fb-select" title="Trocar monitor"></select>
+          <select id="qualitySelect" class="fb-select" title="Qualidade da imagem">
+            <option value="best">Qualidade: Boa</option>
+            <option value="balanced" selected>Qualidade: Balanceada</option>
+            <option value="speed">Qualidade: Velocidade</option>
+          </select>
+          <button id="scaleModeBtn" class="fb-btn" title="Alternar Ajustar à Janela / 1:1">⛶ Ajustar</button>
+        </div>
+
+        <div class="fb-sep"></div>
+
+        <div class="fb-group">
+          <button id="clipSyncBtn" class="fb-btn" title="Enviar texto da sua área de transferência para o remoto">📋 Colar</button>
+          <button id="screenshotBtn" class="fb-btn" title="Capturar screenshot da tela remota">📷</button>
+          <button id="lockBtn" class="fb-btn" title="Bloquear tela remota">🔐</button>
+          <button id="refreshBtn" class="fb-btn" title="Atualizar tela">↻</button>
+          <button id="openFilesDrawerBtn" class="fb-btn" title="Transferência de Arquivos">📁</button>
+          <button id="openChatDrawerBtn" class="fb-btn" title="Chat">
+            💬 <span id="chatUnreadBadge" class="unread-dot hidden">0</span>
+          </button>
+          <button id="fullscreenBtn" class="fb-btn" title="Tela Cheia">⤢</button>
+          <button id="disconnectBtn" class="fb-btn danger" title="Desconectar">✕</button>
+        </div>
+      </div>
+      <button id="toolbarPinBtn" class="toolbar-handle" title="Recolher / Mostrar barra">▲</button>
+    </div>
+
+    <div class="session-body">
+      <div class="canvas-wrap" id="canvasWrap">
+        <canvas id="remoteCanvas" tabindex="0"></canvas>
+      </div>
+
+      <!-- Side Drawer: Chat & File Manager -->
+      <aside id="sidePanel" class="side-panel hidden">
+        <div class="drawer-header">
+          <div class="tabs">
+            <button class="tab active" data-tab="chatTab">💬 Chat</button>
+            <button class="tab" data-tab="filesTab">📁 Arquivos</button>
+          </div>
+          <button id="closeDrawerBtn" class="mini-icon" title="Fechar painel">✕</button>
+        </div>
+
+        <div id="chatTab" class="tab-content active">
+          <div id="remoteChatLog" class="chat-log"></div>
+          <div class="chat-input-row">
+            <input id="remoteChatInput" type="text" placeholder="Digite uma mensagem..." />
+            <button id="remoteChatSend" class="btn small primary">Enviar</button>
+          </div>
+        </div>
+
+        <div id="filesTab" class="tab-content">
+          <div class="fs-toolbar">
+            <input id="fsPathInput" type="text" placeholder="Caminho remoto..." />
+            <button id="fsGoBtn" class="btn small">Ir</button>
+            <button id="fsUpBtn" class="btn small" title="Diretório acima">↑</button>
+            <button id="fsDrivesBtn" class="btn small" title="Drives / Raiz">/</button>
+          </div>
+          <div class="fs-actions">
+            <button id="fsMkdirBtn" class="btn small">+ Pasta</button>
+            <label class="btn small upload-label">
+              ⬆ Enviar
+              <input id="fsUploadInput" type="file" hidden />
+            </label>
+            <button id="fsRefreshBtn" class="btn small">↻</button>
+          </div>
+          <div id="fsStatus" class="fs-status"></div>
+          <div id="fsList" class="fs-list"></div>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <!-- MODAL 1: PASSWORD PROMPT (RustDesk style) -->
+  <div id="authModal" class="modal-backdrop hidden">
+    <div class="modal small-modal">
+      <div class="modal-header">
+        <h3>Senha Necessária</h3>
+        <button class="mini-icon" id="closeAuthModal">✕</button>
+      </div>
+      <div class="modal-body">
+        <p class="modal-sub">Conectando a <strong id="authTargetLabel"></strong></p>
+        <div class="form-group">
+          <label>Senha de Acesso</label>
+          <input id="authPasswordInput" type="password" placeholder="Digite a senha do computador remoto" autocomplete="current-password" />
+        </div>
+        <div class="check-row">
+          <label><input id="authRememberCheck" type="checkbox" checked /> Lembrar senha</label>
+          <label><input id="authUseRvCheck" type="checkbox" /> Usar servidor Rendezvous</label>
+        </div>
+        <div id="authRvRow" class="form-group hidden">
+          <label>Servidor ID (hbbs)</label>
+          <input id="authRvInput" type="text" placeholder="ex: rs.meuservidor.com:21116" />
+        </div>
+        <div id="authError" class="alert hidden"></div>
+      </div>
+      <div class="modal-footer">
+        <button id="cancelAuthBtn" class="btn">Cancelar</button>
+        <button id="confirmAuthBtn" class="btn primary">OK</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 2: SETTINGS (RustDesk style sidebar modal) -->
+  <div id="settingsModal" class="modal-backdrop hidden">
+    <div class="modal settings-modal">
+      <div class="modal-header">
+        <h3>Configurações do GoDesk</h3>
+        <button class="mini-icon" id="closeSettingsModal">✕</button>
+      </div>
+      <div class="settings-body">
+        <nav class="settings-nav">
+          <button class="snav-btn active" data-stab="stabGeneral">Geral</button>
+          <button class="snav-btn" data-stab="stabSecurity">Segurança</button>
+          <button class="snav-btn" data-stab="stabNetwork">Rede</button>
+          <button class="snav-btn" data-stab="stabAbout">Sobre</button>
+        </nav>
+
+        <div class="settings-content">
+          <!-- Geral -->
+          <div id="stabGeneral" class="stab-pane active">
+            <h4>Aparência e Vídeo</h4>
+            <div class="form-group">
+              <label>Tema da Interface</label>
+              <select id="setTheme">
+                <option value="dark">Escuro (RustDesk Dark)</option>
+                <option value="light">Claro (RustDesk Light)</option>
+              </select>
+            </div>
+            <div class="form-row-2">
+              <div class="form-group">
+                <label>FPS Padrão do Host (1–60)</label>
+                <input id="setFPS" type="number" min="1" max="60" value="20" />
+              </div>
+              <div class="form-group">
+                <label>Qualidade JPEG Padrão (10–100)</label>
+                <input id="setQuality" type="number" min="10" max="100" value="65" />
+              </div>
+            </div>
+            <button id="saveGeneralBtn" class="btn primary">Salvar Geral</button>
+            <span id="generalFeedback" class="feedback-text"></span>
+          </div>
+
+          <!-- Segurança -->
+          <div id="stabSecurity" class="stab-pane">
+            <h4>Senha Permanente (Fixa)</h4>
+            <div class="form-group">
+              <label>Modo de Senha</label>
+              <select id="passModeSelect">
+                <option value="both">Usar senha fixa e temporária</option>
+                <option value="permanent">Usar somente senha fixa</option>
+                <option value="temporary">Usar somente senha temporária</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label>Definir / Alterar Senha Fixa</label>
+              <input id="fixedPassInput" type="password" placeholder="Digite a nova senha fixa..." autocomplete="new-password" />
+            </div>
+            <div class="btn-row">
+              <button id="saveFixedPassBtn" class="btn primary">Salvar Senha Fixa</button>
+              <button id="clearFixedPassBtn" class="btn">Remover Senha Fixa</button>
+            </div>
+            <div id="fixedPassFeedback" class="feedback-text" style="margin-top:6px"></div>
+
+            <hr class="divider" />
+            <h4>Permissões de Acesso ao Host</h4>
+            <label class="switch-row"><input id="permKeyboard" type="checkbox" checked /> Permitir controle de teclado e mouse</label>
+            <label class="switch-row"><input id="permClipboard" type="checkbox" checked /> Permitir sincronização de área de transferência</label>
+            <label class="switch-row"><input id="permFiles" type="checkbox" checked /> Permitir transferência de arquivos</label>
+            <label class="switch-row"><input id="permSecureDirect" type="checkbox" checked /> Exigir criptografia NaCl em acesso direto (desmarque para clientes RustDesk diretos)</label>
+            <div class="btn-row" style="margin-top:10px">
+              <button id="saveSecurityBtn" class="btn primary">Salvar Permissões</button>
+              <span id="securityFeedback" class="feedback-text"></span>
+            </div>
+          </div>
+
+          <!-- Rede -->
+          <div id="stabNetwork" class="stab-pane">
+            <h4>Servidor ID / Relay (Compatível com hbbs / hbbr)</h4>
+            <p class="modal-sub">Configure um servidor RustDesk auto-hospedado para conectar por ID de 9 dígitos fora da rede local.</p>
+            <div class="form-group">
+              <label>Servidor de ID (hbbs)</label>
+              <input id="setRvServer" type="text" placeholder="ex: rs.seudominio.com:21116" />
+            </div>
+            <div class="form-group">
+              <label>Servidor Relay (hbbr)</label>
+              <input id="setRelayServer" type="text" placeholder="ex: rs.seudominio.com:21117" />
+            </div>
+            <div class="form-group">
+              <label>Chave Pública (Key Base64)</label>
+              <input id="setServerKey" type="text" placeholder="Chave pública Ed25519 do servidor" />
+            </div>
+            <button id="saveNetworkBtn" class="btn primary">Salvar Rede</button>
+            <span id="networkFeedback" class="feedback-text"></span>
+          </div>
+
+          <!-- Sobre -->
+          <div id="stabAbout" class="stab-pane">
+            <h4>GoDesk Remote Desktop</h4>
+            <p class="modal-sub">Reescrita em Go puro baseada na engenharia reversa do protocolo RustDesk (BytesCodec + Protobuf v3 + Ed25519 + NaCl Box/SecretBox).</p>
+            <div class="form-group">
+              <label>Chave Pública Ed25519 deste Dispositivo</label>
+              <code id="aboutPubKey" class="block-code">---</code>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast notification -->
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>

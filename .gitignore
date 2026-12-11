@@ -1,0 +1,15 @@
+# Compiled binaries
+*.exe
+*.dll
+*.so
+*.dylib
+/godesk
+dist/
+
+# Local runtime config (contains private Ed25519 key & access passwords — NEVER commit!)
+godesk.json
+
+# Test / build cache
+*.test
+*.out
+.gocache/
