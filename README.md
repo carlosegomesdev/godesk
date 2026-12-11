@@ -1,6 +1,6 @@
 # GoDesk
 
-**GoDesk** é a reescrita em **Go** do protocolo e núcleo de acesso remoto do **RustDesk**, construída a partir da engenharia reversa completa do código-fonte deste repositório (veja [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)).
+**GoDesk** é a reescrita em **Go** do protocolo e núcleo de acesso remoto, construída a partir da engenharia reversa completa do código-fonte deste repositório (veja [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)).
 
 ## Recursos Implementados
 
