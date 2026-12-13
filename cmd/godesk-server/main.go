@@ -46,6 +46,8 @@ func main() {
 		relayKbps  = flag.Int64("relay-kbps", 0, "Relay speed limit per session and direction, in kbit/s (0 = unlimited)")
 		relayGBDia = flag.Float64("relay-gb-dia", 0, "Relay daily cap in GB (UTC day, all sessions); when reached, sessions stop until the next day (0 = unlimited)")
 		// 13/12/2026 Carlos Batista - piloto com teto de 100 GB/mes de saida na EC2.
+		// 13/12/2026 Carlos Batista - painel do Amet le o consumo sem acesso ao diretorio da chave.
+		usoRelay   = flag.String("uso-relay", "", "File that keeps relay usage across restarts (default: relay-uso.json in the data dir)")
 		relayGBMes = flag.Float64("relay-gb-mes", 0, "Relay monthly cap in GB (UTC month, all sessions, kept in the data dir across restarts); when reached, sessions stop until the 1st (0 = unlimited)")
 	)
 	flag.Parse()
@@ -84,8 +86,8 @@ func main() {
 		Fichas:         fichas,
 		MaxSessions:    *maxSessoes,
 		Limites:        limitesRelay(*relayKbps, *relayGBDia, *relayGBMes),
-		// O consumo fica junto da chave, no volume de dados: reiniciar nao zera os tetos.
-		ArquivoUsoRelay: filepath.Join(*dataDir, "relay-uso.json"),
+		// O consumo sobrevive a reinicios; -uso-relay tira o arquivo da pasta da chave.
+		ArquivoUsoRelay: arquivoUsoRelay(*usoRelay, *dataDir),
 	})
 	if err != nil {
 		log.Fatal(err)
@@ -116,6 +118,17 @@ func limitesRelay(kbps int64, gbDia, gbMes float64) server.LimitesRelay {
 	}
 	log.Printf("relay: velocidade por sessao %d kbit/s, teto diario %.1f GB, teto mensal %.1f GB (0 = sem limite)", kbps, gbDia, gbMes)
 	return l
+}
+
+// arquivoUsoRelay escolhe onde gravar o consumo do relay; a pasta e criada se faltar.
+func arquivoUsoRelay(flagUso, dataDir string) string {
+	if flagUso == "" {
+		return filepath.Join(dataDir, "relay-uso.json")
+	}
+	if err := os.MkdirAll(filepath.Dir(flagUso), 0o755); err != nil {
+		log.Fatalf("pasta do consumo do relay: %v", err)
+	}
+	return flagUso
 }
 
 // verificadorAmet liga o modo Amet quando AMETDESK_SEGREDO existe (nil = servidor aberto).
