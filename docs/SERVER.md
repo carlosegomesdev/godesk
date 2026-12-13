@@ -111,6 +111,7 @@ Os valores ficam salvos em `godesk.json` (`rendezvous_server`, `server_public_ke
 | `-max-sessoes` | `0` (= 512) | Sessões de relay ao mesmo tempo |
 | `-relay-kbps` | `0` (sem limite) | Velocidade do relay por sessão e por sentido, em kbit/s |
 | `-relay-gb-dia` | `0` (sem limite) | Teto de GB por dia (UTC) somando as sessões; ao atingir, corta e recusa até 00:00 UTC. Segura o custo de saída da nuvem |
+| `-relay-gb-mes` | `0` (sem limite) | Teto de GB por mês (UTC) somando as sessões; ao atingir, corta e recusa até o dia 1. O consumo fica em `relay-uso.json` no diretório de dados, então reiniciar não zera |
 
 ## Segurança
 

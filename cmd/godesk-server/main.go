@@ -45,6 +45,8 @@ func main() {
 		maxSessoes = flag.Int("max-sessoes", 0, "Max simultaneous relay sessions (0 = default 512)")
 		relayKbps  = flag.Int64("relay-kbps", 0, "Relay speed limit per session and direction, in kbit/s (0 = unlimited)")
 		relayGBDia = flag.Float64("relay-gb-dia", 0, "Relay daily cap in GB (UTC day, all sessions); when reached, sessions stop until the next day (0 = unlimited)")
+		// 13/12/2026 Carlos Batista - piloto com teto de 100 GB/mes de saida na EC2.
+		relayGBMes = flag.Float64("relay-gb-mes", 0, "Relay monthly cap in GB (UTC month, all sessions, kept in the data dir across restarts); when reached, sessions stop until the 1st (0 = unlimited)")
 	)
 	flag.Parse()
 
@@ -81,7 +83,9 @@ func main() {
 		Store:          store,
 		Fichas:         fichas,
 		MaxSessions:    *maxSessoes,
-		Limites:        limitesRelay(*relayKbps, *relayGBDia),
+		Limites:        limitesRelay(*relayKbps, *relayGBDia, *relayGBMes),
+		// O consumo fica junto da chave, no volume de dados: reiniciar nao zera os tetos.
+		ArquivoUsoRelay: filepath.Join(*dataDir, "relay-uso.json"),
 	})
 	if err != nil {
 		log.Fatal(err)
@@ -98,7 +102,7 @@ func main() {
 }
 
 // limitesRelay converte as flags (kbit/s e GB) em bytes e registra o que vale.
-func limitesRelay(kbps int64, gbDia float64) server.LimitesRelay {
+func limitesRelay(kbps int64, gbDia, gbMes float64) server.LimitesRelay {
 	const bitsPorByte, bytesPorGB = 8, 1e9
 	l := server.LimitesRelay{}
 	if kbps > 0 {
@@ -107,7 +111,10 @@ func limitesRelay(kbps int64, gbDia float64) server.LimitesRelay {
 	if gbDia > 0 {
 		l.BytesPorDia = int64(gbDia * bytesPorGB)
 	}
-	log.Printf("relay: velocidade por sessao %d kbit/s, teto diario %.1f GB (0 = sem limite)", kbps, gbDia)
+	if gbMes > 0 {
+		l.BytesPorMes = int64(gbMes * bytesPorGB)
+	}
+	log.Printf("relay: velocidade por sessao %d kbit/s, teto diario %.1f GB, teto mensal %.1f GB (0 = sem limite)", kbps, gbDia, gbMes)
 	return l
 }
 

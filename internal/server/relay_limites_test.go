@@ -7,6 +7,8 @@ import (
 	"bytes"
 	"io"
 	"net"
+	"os"
+	"path/filepath"
 	"sync"
 	"testing"
 	"time"
@@ -122,4 +124,71 @@ func TestRelayLimiteDeVelocidadePorSessao(t *testing.T) {
 	if decorrido := time.Since(inicio); decorrido < minimo {
 		t.Fatalf("passou %d bytes em %v; com %d B/s deveria levar pelo menos %v", total, decorrido, bps, minimo)
 	}
+}
+
+// 13/12/2026 Carlos Batista - teto mensal (piloto com 100 GB/mes de saida): corta, recusa ate o dia 1
+// e o consumo sobrevive a reinicio do servidor (arquivo no diretorio de dados).
+func TestRelayTetoMensalSobreviveAReinicioEVoltaNoDia1(t *testing.T) {
+	const teto = 100 * 1024
+	arquivo := filepath.Join(t.TempDir(), "relay-uso.json")
+	rel := &relogio{t: time.Date(2026, 12, 31, 10, 0, 0, 0, time.UTC)}
+
+	// Primeiro servidor: consome o mes inteiro e grava ao fim da sessao.
+	r1, addr1 := relayDeTeste(t, LimitesRelay{BytesPorMes: teto}, rel.agora)
+	r1.carregarUso(arquivo)
+	a, b := parear(t, addr1, "mes-1")
+	go func() { _, _ = a.Write(make([]byte, 3*teto)) }()
+	_ = b.SetReadDeadline(time.Now().Add(5 * time.Second))
+	if n, _ := io.Copy(io.Discard, b); n >= 3*teto {
+		t.Fatalf("o teto mensal deveria cortar a sessao, passaram %d bytes", n)
+	}
+	esperarArquivo(t, arquivo)
+
+	// "Reinicio": servidor novo le o arquivo e continua recusando no mesmo mes.
+	r2, addr2 := relayDeTeste(t, LimitesRelay{BytesPorMes: teto}, rel.agora)
+	r2.carregarUso(arquivo)
+	c, d := parear(t, addr2, "mes-2")
+	_, _ = c.Write([]byte("oi"))
+	_ = d.SetReadDeadline(time.Now().Add(3 * time.Second))
+	if n, _ := io.Copy(io.Discard, d); n != 0 {
+		t.Fatalf("apos reiniciar o teto mensal ainda vale; repassou %d bytes", n)
+	}
+
+	// Virou o mes (UTC): volta a funcionar.
+	rel.avancar(15 * time.Hour)
+	e, f := parear(t, addr2, "mes-3")
+	if _, err := e.Write([]byte("ping")); err != nil {
+		t.Fatal(err)
+	}
+	_ = f.SetReadDeadline(time.Now().Add(3 * time.Second))
+	got := make([]byte, 4)
+	if _, err := io.ReadFull(f, got); err != nil || string(got) != "ping" {
+		t.Fatalf("no dia 1 o relay deveria repassar, veio %q, %v", got, err)
+	}
+}
+
+func TestRelayConsumoIlegivelComecaDoZero(t *testing.T) {
+	arquivo := filepath.Join(t.TempDir(), "relay-uso.json")
+	if err := os.WriteFile(arquivo, []byte("{quebrado"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	r := newRelay(8, 8, t.Logf, false)
+	r.limites = LimitesRelay{BytesPorMes: 10}
+	r.carregarUso(arquivo)
+	if !r.consumir(5) {
+		t.Fatal("arquivo ilegivel deveria contar do zero, nao travar o relay")
+	}
+}
+
+// esperarArquivo aguarda a gravacao feita ao fim da sessao (roda na goroutine do relay).
+func esperarArquivo(t *testing.T, caminho string) {
+	t.Helper()
+	limite := time.Now().Add(3 * time.Second)
+	for time.Now().Before(limite) {
+		if _, err := os.Stat(caminho); err == nil {
+			return
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	t.Fatalf("consumo nao foi gravado em %s", caminho)
 }

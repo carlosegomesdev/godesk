@@ -54,8 +54,10 @@ type Config struct {
 	Logf           func(string, ...any)
 	// Fichas liga o modo Amet: conexao so com ficha do Amet (nil = servidor aberto, como antes).
 	Fichas *ametficha.Verificador
-	// Limites de velocidade e de bytes por dia do relay (zero = sem limite).
+	// Limites de velocidade e de bytes por dia e por mes do relay (zero = sem limite).
 	Limites LimitesRelay
+	// ArquivoUsoRelay guarda o consumo do relay para os tetos valerem apos reiniciar (vazio = so memoria).
+	ArquivoUsoRelay string
 }
 
 // Server runs the signaling and relay services.
@@ -91,6 +93,9 @@ func New(cfg Config) (*Server, error) {
 	}
 	rl := newRelay(cfg.MaxPending, cfg.MaxSessions, cfg.Logf, cfg.Fichas != nil)
 	rl.limites = cfg.Limites
+	if cfg.ArquivoUsoRelay != "" {
+		rl.carregarUso(cfg.ArquivoUsoRelay)
+	}
 	return &Server{
 		cfg:   cfg,
 		peers: newRegistry(cfg.Store),
@@ -131,6 +136,7 @@ func (s *Server) Serve(ctx context.Context, udpConn *net.UDPConn, sigLn, relayLn
 
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
+	go s.relay.gravarUsoAte(ctx, intervaloGravarUso)
 	go func() {
 		<-ctx.Done()
 		_ = udpConn.Close()
