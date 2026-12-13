@@ -54,6 +54,8 @@ type Config struct {
 	Logf           func(string, ...any)
 	// Fichas liga o modo Amet: conexao so com ficha do Amet (nil = servidor aberto, como antes).
 	Fichas *ametficha.Verificador
+	// Limites de velocidade e de bytes por dia do relay (zero = sem limite).
+	Limites LimitesRelay
 }
 
 // Server runs the signaling and relay services.
@@ -87,10 +89,12 @@ func New(cfg Config) (*Server, error) {
 	if cfg.Logf == nil {
 		cfg.Logf = log.Printf
 	}
+	rl := newRelay(cfg.MaxPending, cfg.MaxSessions, cfg.Logf, cfg.Fichas != nil)
+	rl.limites = cfg.Limites
 	return &Server{
 		cfg:   cfg,
 		peers: newRegistry(cfg.Store),
-		relay: newRelay(cfg.MaxPending, cfg.MaxSessions, cfg.Logf, cfg.Fichas != nil),
+		relay: rl,
 	}, nil
 }
 

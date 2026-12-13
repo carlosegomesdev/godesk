@@ -41,6 +41,10 @@ func main() {
 		showKey   = flag.Bool("print-key", false, "Print the server public key and exit")
 		// 12/12/2026 Carlos Batista - no servidor do Amet, segredo ausente nao pode virar servidor aberto.
 		exigirAmet = flag.Bool("exigir-modo-amet", false, "Refuse to start without AMETDESK_SEGREDO (Amet mode only)")
+		// 12/12/2026 Carlos Batista - custo de saida: limites do relay (0 = sem limite).
+		maxSessoes = flag.Int("max-sessoes", 0, "Max simultaneous relay sessions (0 = default 512)")
+		relayKbps  = flag.Int64("relay-kbps", 0, "Relay speed limit per session and direction, in kbit/s (0 = unlimited)")
+		relayGBDia = flag.Float64("relay-gb-dia", 0, "Relay daily cap in GB (UTC day, all sessions); when reached, sessions stop until the next day (0 = unlimited)")
 	)
 	flag.Parse()
 
@@ -76,6 +80,8 @@ func main() {
 		Identity:       id,
 		Store:          store,
 		Fichas:         fichas,
+		MaxSessions:    *maxSessoes,
+		Limites:        limitesRelay(*relayKbps, *relayGBDia),
 	})
 	if err != nil {
 		log.Fatal(err)
@@ -89,6 +95,20 @@ func main() {
 	if err := srv.Run(ctx); err != nil {
 		log.Fatal(err)
 	}
+}
+
+// limitesRelay converte as flags (kbit/s e GB) em bytes e registra o que vale.
+func limitesRelay(kbps int64, gbDia float64) server.LimitesRelay {
+	const bitsPorByte, bytesPorGB = 8, 1e9
+	l := server.LimitesRelay{}
+	if kbps > 0 {
+		l.BytesPorSegundo = kbps * 1000 / bitsPorByte
+	}
+	if gbDia > 0 {
+		l.BytesPorDia = int64(gbDia * bytesPorGB)
+	}
+	log.Printf("relay: velocidade por sessao %d kbit/s, teto diario %.1f GB (0 = sem limite)", kbps, gbDia)
+	return l
 }
 
 // verificadorAmet liga o modo Amet quando AMETDESK_SEGREDO existe (nil = servidor aberto).

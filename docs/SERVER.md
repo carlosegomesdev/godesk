@@ -107,6 +107,10 @@ Os valores ficam salvos em `godesk.json` (`rendezvous_server`, `server_public_ke
 | `-relay-port` | `21117` | Porta do relay (TCP) |
 | `-relay-host` | *(vazio)* | Host:porta do relay anunciado aos clientes. Vazio = mesmo host da sinalização. Use para rodar o relay em outra máquina |
 | `-print-key` | | Mostra a chave pública e sai |
+| `-exigir-modo-amet` | | Recusa subir sem `AMETDESK_SEGREDO` (modo Amet: só conecta com ficha do Amet) |
+| `-max-sessoes` | `0` (= 512) | Sessões de relay ao mesmo tempo |
+| `-relay-kbps` | `0` (sem limite) | Velocidade do relay por sessão e por sentido, em kbit/s |
+| `-relay-gb-dia` | `0` (sem limite) | Teto de GB por dia (UTC) somando as sessões; ao atingir, corta e recusa até 00:00 UTC. Segura o custo de saída da nuvem |
 
 ## Segurança
 
