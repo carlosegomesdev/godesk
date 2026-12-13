@@ -12,6 +12,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -235,6 +236,15 @@ func loadOrCreateConfig(path string) (*configStore, *crypto.Identity, error) {
 	return store, id, nil
 }
 
+// enderecoDireto: no modo Amet a escuta direta fica so em 127.0.0.1 (conexao ao proprio ID continua
+// funcionando; da rede ninguem entra sem a ficha do Amet). Fora dele, o endereco pedido.
+func enderecoDireto(pedido string) string {
+	if !rendezvous.SoAmet() {
+		return pedido
+	}
+	return net.JoinHostPort("127.0.0.1", strconv.Itoa(parsePort(pedido, rendezvous.PortDirect)))
+}
+
 func isAlreadyRunning(webURL string) bool {
 	cli := &http.Client{Timeout: 300 * time.Millisecond}
 	resp, err := cli.Get(webURL + "/api/status")
@@ -290,6 +300,8 @@ func main() {
 		licenceKey    = flag.String("licence-key", "", "Optional access key for signaling/relay server")
 		fps           = flag.Int("fps", 0, "Override target host capture FPS")
 		quality       = flag.Int("quality", 0, "Override JPEG frame quality (1-100)")
+		// 12/12/2026 Carlos Batista - origens do Amet aceitas pela ponte AmetDesk (internal/web/amet.go).
+		ametOrigins = flag.String("amet-origins", strings.Join(web.DefaultAmetOrigins, ","), "Comma-separated Amet origins allowed to use the AmetDesk bridge")
 	)
 	flag.Parse()
 
@@ -390,6 +402,11 @@ func main() {
 	if *mode == "both" || *mode == "host" {
 		rvAddr := settings.RendezvousServer
 		rvPubKey := settings.ServerPublicKey
+		// 12/12/2026 Carlos Batista - modo Amet (internal/rendezvous/amet.go): so o servidor do Amet
+		// embutido no build; servidor trocado nas configuracoes nao vale.
+		if rendezvous.SoAmet() {
+			rvAddr, rvPubKey = "", ""
+		}
 		if rvAddr == "" {
 			rvAddr = rendezvous.DefaultRendezvousServer
 			if rvPubKey == "" {
@@ -413,7 +430,7 @@ func main() {
 			FixedPassword: cfg.FixedPassword,
 			PasswordMode:  cfg.PasswordMode,
 			Permissions:   &perms,
-			DirectAddr:    *directAddr,
+			DirectAddr:    enderecoDireto(*directAddr),
 			SecureDirect:  settings.SecureDirect,
 			Identity:      identity,
 			Rendezvous:    rvCfg,
@@ -439,11 +456,21 @@ func main() {
 		if err != nil {
 			log.Fatalf("failed to create host server: %v", err)
 		}
-		lanSvc = lan.NewService(cfg.ID, parsePort(*directAddr, rendezvous.PortDirect))
+		// Modo Amet: sem anuncio na LAN (ninguem conecta sem passar pelo servidor do Amet).
+		if !rendezvous.SoAmet() {
+			lanSvc = lan.NewService(cfg.ID, parsePort(*directAddr, rendezvous.PortDirect))
+		}
 	}
 
 	if *mode == "both" || *mode == "web" {
 		webSrv = web.NewServer(*webAddr, hostSrv, lanSvc, store, stop)
+		// Janela aberta pelo Amet: so quando ha interface (--no-window = modo headless, sem janela).
+		var abrirJanelaAmet func(string)
+		if !*noWindow {
+			gpuSoftware := *softwareGPU || settings.SoftwareVideo
+			abrirJanelaAmet = func(fragmento string) { openAppWindow(webURL+"/"+fragmento, gpuSoftware) }
+		}
+		webSrv.ConfigurarAmet(strings.Split(*ametOrigins, ","), abrirJanelaAmet)
 	}
 
 	fmt.Println("====================================================")

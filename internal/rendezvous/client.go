@@ -19,11 +19,20 @@ import (
 
 const (
 	// Numeric protocol version (dot-separated integers).
-	Version                 = "1.4.0"
+	Version = "1.4.0"
+	// RegInterval is the UDP heartbeat period. It must stay below common NAT UDP
+	// mapping timeouts (often 30s) so the server can always reach the host.
+	RegInterval    = 12 * time.Second
+	ConnectTimeout = 10 * time.Second
+)
+
+// Built-in GoDesk server (cmd/godesk-server) used when the user sets none.
+// Release builds set them with:
+//
+//	-ldflags "-X godesk/internal/rendezvous.DefaultRendezvousServer=host -X godesk/internal/rendezvous.DefaultServerPublicKey=base64"
+var (
 	DefaultRendezvousServer = "209.250.254.15"
 	DefaultServerPublicKey  = "OeVuKk5nlHiXp+APNn0Y3pC1Iwpwn44JGqrQCsWqmBw="
-	RegInterval             = 25 * time.Second
-	ConnectTimeout          = 10 * time.Second
 )
 
 // EnsurePort appends defaultPort if host does not specify one.
@@ -47,6 +56,8 @@ type Config struct {
 	RelayServer      string // host[:21117], optional override
 	ServerPublicKey  string // base64 Ed25519 public key of signaling server (optional)
 	LicenceKey       string // optional access token for signaling/relay server
+	// Token: ficha de sessao do Amet (12/12/2026, amet.go); o servidor em modo Amet exige.
+	Token string
 }
 
 // IncomingRelayHandler is invoked when a relayed peer connection is paired via the relay server.
@@ -328,6 +339,7 @@ func DialPeerViaRendezvous(ctx context.Context, cfg Config, peerID string, force
 			ID:         peerID,
 			NatType:    protocol.NatTypeSymmetric,
 			LicenceKey: cfg.LicenceKey,
+			Token:      cfg.Token,
 			ConnType:   protocol.ConnTypeDefault,
 			Version:    Version,
 			ForceRelay: forceRelay,
@@ -408,6 +420,7 @@ func DialPeerViaRendezvous(ctx context.Context, cfg Config, peerID string, force
 				RelayServer: relayHost,
 				Secure:      true,
 				LicenceKey:  cfg.LicenceKey,
+				Token:       cfg.Token,
 				ConnType:    protocol.ConnTypeDefault,
 			},
 		})

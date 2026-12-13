@@ -1,0 +1,21 @@
+[Unit]
+Description=GoDesk signaling and relay server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=godesk
+Group=godesk
+WorkingDirectory=/var/lib/godesk
+ExecStart=/usr/local/bin/godesk-server -data /var/lib/godesk
+Restart=always
+RestartSec=3
+LimitNOFILE=65535
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/godesk
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

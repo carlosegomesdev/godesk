@@ -81,6 +81,9 @@ type Server struct {
 
 	updateMu   sync.RWMutex
 	lastUpdate *updater.CheckResult
+
+	// amet: ponte com o escritorio virtual Amet (amet.go, 12/12/2026).
+	amet *ponteAmet
 }
 
 func NewServer(addr string, hostSrv *host.Server, lanSvc *lan.Service, store Store, onShutdown func()) *Server {
@@ -91,6 +94,7 @@ func NewServer(addr string, hostSrv *host.Server, lanSvc *lan.Service, store Sto
 		store:      store,
 		clip:       clipboard.New(),
 		onShutdown: onShutdown,
+		amet:       novaPonteAmet(DefaultAmetOrigins),
 	}
 }
 
@@ -127,6 +131,7 @@ func (s *Server) Run(ctx context.Context) error {
 	mux.HandleFunc("/api/update/apply", s.handleUpdateApply)
 	mux.HandleFunc("/api/shutdown", s.handleShutdown)
 	mux.HandleFunc("/ws/viewer", s.handleViewerWS)
+	s.registrarRotasAmet(mux)
 
 	// Background automatic update check on startup and every 30 minutes.
 	go func() {
@@ -154,8 +159,9 @@ func (s *Server) Run(ctx context.Context) error {
 	}()
 
 	srv := &http.Server{
-		Addr:    s.addr,
-		Handler: mux,
+		Addr: s.addr,
+		// 12/12/2026 Carlos Batista - protegerOrigem: outros sites nao chamam a API local (amet.go).
+		Handler: s.protegerOrigem(mux),
 	}
 
 	go func() {
@@ -478,6 +484,8 @@ type wsClientMsg struct {
 	ServerPublicKey  string                    `json:"serverPublicKey"`
 	ForceRelay       bool                      `json:"forceRelay"`
 	SupportedCodecs  *viewer.CodecCapabilities `json:"supportedCodecs,omitempty"`
+	// Token: ficha de sessao do Amet (12/12/2026, amet.go); presente = sessao aberta pelo Amet.
+	Token string `json:"token,omitempty"`
 
 	// mouse
 	Mask int32 `json:"mask"`
@@ -590,6 +598,16 @@ func (s *Server) handleViewerWS(w http.ResponseWriter, r *http.Request) {
 			// 3. IP/host:port -> direct TCP
 			// 4. Remote numeric ID -> Rendezvous (custom or built-in public server automatically)
 			resolvedTarget, useRv := s.resolveTarget(m.Target, m.UseRendezvous)
+			// 12/12/2026 Carlos Batista - sessao do Amet (com ficha) ou build em modo Amet: sempre pelo
+			// servidor do Amet embutido no build, pelo ID (nunca LAN/IP direto, que nao passaria pela ficha).
+			if m.Token != "" || rendezvous.SoAmet() {
+				if m.Token != "" {
+					resolvedTarget, useRv = strings.ReplaceAll(m.Target, " ", ""), true
+				}
+				if rendezvous.SoAmet() {
+					rvSrv, relaySrv, srvKey = rendezvous.DefaultRendezvousServer, "", rendezvous.DefaultServerPublicKey
+				}
+			}
 			if useRv && rvSrv == "" {
 				rvSrv = rendezvous.DefaultRendezvousServer
 				if srvKey == "" {
@@ -607,6 +625,7 @@ func (s *Server) handleViewerWS(w http.ResponseWriter, r *http.Request) {
 				ServerPublicKey:  srvKey,
 				ForceRelay:       m.ForceRelay || useRv,
 				SupportedCodecs:  m.SupportedCodecs,
+				Token:            m.Token,
 			}, viewer.Callbacks{
 				OnVideoFrame: func(codec string, data []byte, key bool, display int32) {
 					var tag byte = 0x01 // JPEG

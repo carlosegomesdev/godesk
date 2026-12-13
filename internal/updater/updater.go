@@ -16,6 +16,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"godesk/internal/rendezvous"
 )
 
 // Overridden at build time via:
@@ -24,6 +26,18 @@ var (
 	Version = "v0.3.2"
 	Repo    = "carlosegomesdev/godesk"
 )
+
+// 12/12/2026 Carlos Batista - modo Amet: o build do AmetDesk nao se atualiza pelas releases publicas
+// do GoDesk (a versao publica nao exige a ficha do Amet e reabriria o acesso direto). Para atualizar
+// o AmetDesk, publique as releases dele em outro repositorio (-Repo no build-release.ps1).
+const repoPublicoGoDesk = "carlosegomesdev/godesk"
+
+// ErrAtualizacaoBloqueada: build em modo Amet apontando para as releases publicas do GoDesk.
+var ErrAtualizacaoBloqueada = errors.New("atualizacao automatica desativada no AmetDesk (releases publicas do GoDesk)")
+
+func atualizacaoBloqueada() bool {
+	return rendezvous.SoAmet() && Repo == repoPublicoGoDesk
+}
 
 // CheckResult describes the latest release status on GitHub.
 type CheckResult struct {
@@ -67,6 +81,9 @@ func CleanupOldBinary() {
 
 // Check queries GitHub Releases API for the latest published GoDesk release.
 func Check(ctx context.Context) (*CheckResult, error) {
+	if atualizacaoBloqueada() {
+		return nil, ErrAtualizacaoBloqueada
+	}
 	url := fmt.Sprintf("https://api.github.com/repos/%s/releases/latest", Repo)
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
@@ -133,6 +150,9 @@ func Check(ctx context.Context) (*CheckResult, error) {
 // Apply downloads the latest binary, verifies SHA-256 (if published), atomically replaces
 // the running executable, and starts the updated version.
 func Apply(ctx context.Context, info *CheckResult) error {
+	if atualizacaoBloqueada() {
+		return ErrAtualizacaoBloqueada
+	}
 	if info == nil || info.DownloadURL == "" {
 		return errors.New("nenhum binário de atualização disponível nesta release")
 	}
