@@ -535,8 +535,7 @@
     return caps;
   }
 
-  // token: ficha de sessao do Amet (12/12/2026); so nas sessoes abertas pelo Amet.
-  function startConnection(target, password, useRv, rvServer, rememberPassword, openDrawer, token) {
+  function startConnection(target, password, useRv, rvServer, rememberPassword, openDrawer) {
     openDrawerAfterConnect = openDrawer;
     hasRenderedFrame = false;
     softwareDecodeMode = Boolean(cachedSettings.softwareVideo);
@@ -559,7 +558,6 @@
         rendezvousServer: rvServer,
         forceRelay: true,
         supportedCodecs,
-        token: token || undefined,
       });
     };
 
@@ -1473,47 +1471,6 @@
     return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   }
 
-  // 12/12/2026 Carlos Batista - ponte AmetDesk (internal/web/amet.go): janela aberta pelo Amet com
-  // "#amet=<token>" troca o token (uso unico) pelo ID e senha do colega que clicou em Permitir e
-  // ja conecta. Nessa janela a marca exibida e AmetDesk (pedido do Carlos: sem mencao ao GoDesk).
-  const MARCA_AMET = "AmetDesk";
-
-  function aplicarMarcaAmet(nomeColega) {
-    document.title = nomeColega ? `${MARCA_AMET} - ${nomeColega}` : MARCA_AMET;
-    document.querySelectorAll(".brand-name").forEach((el) => { el.textContent = MARCA_AMET; });
-    document.querySelectorAll("img.rd-logo-img").forEach((el) => { el.alt = MARCA_AMET; });
-    const desligar = $("shutdownBtn");
-    if (desligar) desligar.title = `Encerrar ${MARCA_AMET}`;
-  }
-
-  async function abrirSessaoAmet() {
-    const achado = /^#amet=([a-f0-9]{32})$/.exec(location.hash);
-    if (!achado) return;
-    // Tira o token da barra/historico antes de qualquer coisa: ele so vale uma vez.
-    history.replaceState(null, "", location.pathname);
-    aplicarMarcaAmet("");
-    try {
-      const resp = await fetch("/api/amet/sessao", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ token: achado[1] }),
-      });
-      const dados = await resp.json().catch(() => ({}));
-      if (!resp.ok) {
-        showHomeError(dados.erro || "O pedido de acesso venceu. Peca acesso de novo pelo Amet.");
-        return;
-      }
-      aplicarMarcaAmet(dados.nome || "");
-      // Senha descartavel: nao guarda nos recentes (rememberPassword = false). Sempre pelo servidor
-      // do Amet (useRv = true), com a ficha que so o Amet assina para usuario logado.
-      startConnection(dados.id, dados.senha, true, "", false, null, dados.ficha);
-    } catch (erro) {
-      console.error("[amet] falha ao abrir a sessao", erro);
-      showHomeError("Nao foi possivel abrir o acesso remoto pedido pelo Amet.");
-    }
-  }
-
   setInterval(refreshStatus, 3000);
   refreshStatus();
-  abrirSessaoAmet();
 })();

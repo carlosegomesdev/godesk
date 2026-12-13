@@ -35,13 +35,11 @@ type ConnectOptions struct {
 	RelayServer      string
 	ServerPublicKey  string
 	LicenceKey       string
-	// Token: ficha de sessao do Amet (12/12/2026); vai no pedido ao servidor de sinalizacao.
-	Token           string
-	UseRendezvous   bool
-	ForceRelay      bool
-	MyID            string
-	MyName          string
-	SupportedCodecs *CodecCapabilities
+	UseRendezvous    bool
+	ForceRelay       bool
+	MyID             string
+	MyName           string
+	SupportedCodecs  *CodecCapabilities
 }
 
 // Callbacks receives asynchronous events from the remote host.
@@ -78,7 +76,6 @@ func Connect(ctx context.Context, opts ConnectOptions, cb Callbacks) (*Client, e
 			RelayServer:      opts.RelayServer,
 			ServerPublicKey:  opts.ServerPublicKey,
 			LicenceKey:       opts.LicenceKey,
-			Token:            opts.Token,
 		}, opts.Target, opts.ForceRelay)
 		if err != nil {
 			return nil, err

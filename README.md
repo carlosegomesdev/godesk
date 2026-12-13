@@ -96,14 +96,6 @@ go build -trimpath -ldflags="-s -w -H=windowsgui" -o GoDesk.exe ./cmd/godesk
 
 ---
 
-## Conexão entre redes diferentes (servidor gratuito)
-
-Fora da rede local, host e viewer se encontram pelo **`godesk-server`** (`cmd/godesk-server`), um servidor de sinalização + relay em Go puro incluído neste repositório. Ele roda de graça em uma VM **Oracle Cloud Always Free** e não exige abrir portas nos roteadores dos usuários; o tráfego continua cifrado de ponta a ponta.
-
-Passo a passo de instalação, Docker e configuração dos clientes: [`docs/SERVER.md`](docs/SERVER.md).
-
----
-
 ## Release & CI/CD
 
 O pipeline [`.github/workflows/release.yml`](.github/workflows/release.yml) monitora alterações no arquivo [`VERSION`](VERSION) na branch `main`, executa os testes automatizados (incluindo validação de ABI `x64` e `x86`), compila todos os artefatos multiplataforma e publica automaticamente a nova **GitHub Release**.

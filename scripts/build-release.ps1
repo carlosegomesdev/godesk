@@ -1,12 +1,6 @@
 param(
     [string]$Version = "",
-    [string]$Repo = "carlosegomesdev/godesk",
-    # Built-in GoDesk server (cmd/godesk-server); defaults to the env vars of the same name.
-    [string]$RendezvousServer = $env:GODESK_RENDEZVOUS_SERVER,
-    [string]$ServerKey = $env:GODESK_SERVER_KEY,
-    # 12/12/2026 Carlos Batista - AmetDesk em modo Amet (internal/rendezvous/amet.go): "1" liga.
-    # Exige o servidor do Amet e a chave dele (sem isso o app cairia no servidor publico).
-    [string]$ModoAmet = $env:GODESK_MODO_AMET
+    [string]$Repo = "carlosegomesdev/godesk"
 )
 
 $ErrorActionPreference = "Stop"
@@ -29,21 +23,8 @@ $env:CGO_ENABLED = "0"
 New-Item -ItemType Directory -Force -Path "dist" | Out-Null
 New-Item -ItemType Directory -Force -Path "cmd\godesk-setup\payload" | Out-Null
 
-$rvFlags = ""
-if ($RendezvousServer) { $rvFlags += " -X godesk/internal/rendezvous.DefaultRendezvousServer=$RendezvousServer" }
-if ($ServerKey) { $rvFlags += " -X godesk/internal/rendezvous.DefaultServerPublicKey=$ServerKey" }
-if ($ModoAmet -eq "1") {
-    if (-not $RendezvousServer -or -not $ServerKey) {
-        throw "Modo Amet exige GODESK_RENDEZVOUS_SERVER (servidor do Amet) e GODESK_SERVER_KEY (chave publica dele)."
-    }
-    $rvFlags += " -X godesk/internal/rendezvous.ModoAmet=1"
-    if ($Repo -eq "carlosegomesdev/godesk") {
-        Write-Warning "Modo Amet com o repositorio publico do GoDesk: a atualizacao automatica fica desativada no AmetDesk."
-    }
-}
-
-$winAppFlags = "-s -w -H=windowsgui -X godesk/internal/updater.Version=$Version -X godesk/internal/updater.Repo=$Repo$rvFlags"
-$unixAppFlags = "-s -w -X godesk/internal/updater.Version=$Version -X godesk/internal/updater.Repo=$Repo$rvFlags"
+$winAppFlags = "-s -w -H=windowsgui -X godesk/internal/updater.Version=$Version -X godesk/internal/updater.Repo=$Repo"
+$unixAppFlags = "-s -w -X godesk/internal/updater.Version=$Version -X godesk/internal/updater.Repo=$Repo"
 $setupFlags = "-s -w -H=windowsgui -X main.AppVersion=$Version"
 
 Write-Host "==> [1/4] Windows 64-bit (x64)..." -ForegroundColor Cyan
@@ -80,14 +61,6 @@ $env:GOOS = "linux"; $env:GOARCH = "arm64"
 & $goBin build -trimpath -ldflags="$unixAppFlags" -o "dist\godesk-linux-arm64" ./cmd/godesk
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-Write-Host "==> [5/5] Servidor GoDesk (linux amd64 & arm64)..." -ForegroundColor Cyan
-$env:GOOS = "linux"; $env:GOARCH = "amd64"
-& $goBin build -trimpath -ldflags="-s -w" -o "dist\godesk-server-linux-amd64" ./cmd/godesk-server
-if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-$env:GOOS = "linux"; $env:GOARCH = "arm64"
-& $goBin build -trimpath -ldflags="-s -w" -o "dist\godesk-server-linux-arm64" ./cmd/godesk-server
-if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-
 $artifacts = @(
     "GoDesk-Setup.exe",
     "GoDesk-Setup-x64.exe",
@@ -98,9 +71,7 @@ $artifacts = @(
     "godesk-macos-amd64",
     "godesk-macos-arm64",
     "godesk-linux-amd64",
-    "godesk-linux-arm64",
-    "godesk-server-linux-amd64",
-    "godesk-server-linux-arm64"
+    "godesk-linux-arm64"
 )
 $sums = foreach ($name in $artifacts) {
     $h = (Get-FileHash "dist\$name" -Algorithm SHA256).Hash.ToLower()

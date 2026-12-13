@@ -73,16 +73,8 @@ jobs:
           New-Item -ItemType Directory -Force -Path dist | Out-Null
           New-Item -ItemType Directory -Force -Path cmd/godesk-setup/payload | Out-Null
 
-          # Built-in GoDesk server (cmd/godesk-server). Set the repository variables
-          # GODESK_RENDEZVOUS_SERVER and GODESK_SERVER_KEY (Settings > Secrets and variables > Actions > Variables).
-          $rvFlags = ""
-          $rvServer = "${{ vars.GODESK_RENDEZVOUS_SERVER }}"
-          $rvKey = "${{ vars.GODESK_SERVER_KEY }}"
-          if ($rvServer) { $rvFlags += " -X godesk/internal/rendezvous.DefaultRendezvousServer=$rvServer" }
-          if ($rvKey) { $rvFlags += " -X godesk/internal/rendezvous.DefaultServerPublicKey=$rvKey" }
-
-          $winAppFlags = "-s -w -H=windowsgui -X godesk/internal/updater.Version=$tag -X godesk/internal/updater.Repo=$repo$rvFlags"
-          $unixAppFlags = "-s -w -X godesk/internal/updater.Version=$tag -X godesk/internal/updater.Repo=$repo$rvFlags"
+          $winAppFlags = "-s -w -H=windowsgui -X godesk/internal/updater.Version=$tag -X godesk/internal/updater.Repo=$repo"
+          $unixAppFlags = "-s -w -X godesk/internal/updater.Version=$tag -X godesk/internal/updater.Repo=$repo"
           $setupFlags = "-s -w -H=windowsgui -X main.AppVersion=$tag"
 
           # 1. Windows 64-bit (amd64)
@@ -119,15 +111,6 @@ jobs:
           go build -trimpath -ldflags="$unixAppFlags" -o dist/godesk-linux-arm64 ./cmd/godesk
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-          # 5. Signaling + relay server (Linux x64 & ARM64)
-          $serverFlags = "-s -w"
-          $env:GOOS = "linux"; $env:GOARCH = "amd64"
-          go build -trimpath -ldflags="$serverFlags" -o dist/godesk-server-linux-amd64 ./cmd/godesk-server
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $env:GOOS = "linux"; $env:GOARCH = "arm64"
-          go build -trimpath -ldflags="$serverFlags" -o dist/godesk-server-linux-arm64 ./cmd/godesk-server
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-
           # Generate SHA256SUMS.txt for all release binaries
           $artifacts = @(
             "GoDesk-Setup.exe",
@@ -139,9 +122,7 @@ jobs:
             "godesk-macos-amd64",
             "godesk-macos-arm64",
             "godesk-linux-amd64",
-            "godesk-linux-arm64",
-            "godesk-server-linux-amd64",
-            "godesk-server-linux-arm64"
+            "godesk-linux-arm64"
           )
           $sums = foreach ($name in $artifacts) {
             $h = (Get-FileHash "dist/$name" -Algorithm SHA256).Hash.ToLower()
@@ -169,8 +150,6 @@ jobs:
             dist/godesk-macos-arm64 `
             dist/godesk-linux-amd64 `
             dist/godesk-linux-arm64 `
-            dist/godesk-server-linux-amd64 `
-            dist/godesk-server-linux-arm64 `
             dist/SHA256SUMS.txt `
             --title "GoDesk $tag" `
             --generate-notes
